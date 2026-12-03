@@ -1,0 +1,240 @@
+// ============================================================================
+// MÓDULO DE CONTACTOS UNIFICADOS (`contacts`) CON ETIQUETAS MÚLTIPLES + 360°
+// ============================================================================
+let currentDirectoryTagFilter = 'TODOS';
+
+function setDirectoryProfileTab(tagVal) {
+  currentDirectoryTagFilter = tagVal || 'TODOS';
+  const sel = document.getElementById('filter-dir-tipo');
+  if (sel && sel.value !== currentDirectoryTagFilter) sel.value = currentDirectoryTagFilter;
+  renderDirectorySheet();
+}
+
+function getContactTagBadgeClass(tag) {
+  if (tag === 'Inversionista') return 'status-publicado';
+  if (tag === 'Socio de Negocio') return 'status-compra';
+  if (tag === 'Comerciante') return 'profile-badge-comerciante';
+  if (tag === 'Taller') return 'profile-badge-proveedor';
+  return 'profile-badge-cliente';
+}
+
+function renderDirectorySheet() {
+  const list = State.contacts || [];
+  const search = (document.getElementById('filter-dir-search')?.value || '').toLowerCase().trim();
+
+  const countByTag = {};
+  CONTACT_TAG_OPTIONS.forEach((t) => {
+    countByTag[t] = list.filter((c) => Array.isArray(c.tags) && c.tags.includes(t)).length;
+  });
+
+  const kpisEl = document.getElementById('directorio-kpis');
+  if (kpisEl) {
+    kpisEl.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label"><span>Total Contactos</span></div>
+        <div class="kpi-value">${formatNumberWithDots(list.length)}</div>
+        <div class="kpi-sub">Directorio unificado en Supabase</div>
+      </div>
+      <div class="kpi-card kpi-purple">
+        <div class="kpi-label"><span>Clientes y Comerciantes</span></div>
+        <div class="kpi-value">${formatNumberWithDots(countByTag['Cliente Final'] + countByTag['Comerciante'])}</div>
+        <div class="kpi-sub">Finales: ${countByTag['Cliente Final']} • Comerciantes: ${countByTag['Comerciante']}</div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-label"><span>Socios e Inversionistas</span></div>
+        <div class="kpi-value">${formatNumberWithDots(countByTag['Inversionista'] + countByTag['Socio de Negocio'])}</div>
+        <div class="kpi-sub">Inv: ${countByTag['Inversionista']} • Negocio: ${countByTag['Socio de Negocio']}</div>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-label"><span>Talleres / Proveedores</span></div>
+        <div class="kpi-value">${formatNumberWithDots(countByTag['Taller'])}</div>
+        <div class="kpi-sub">Servicios, latonería y repuestos</div>
+      </div>
+    `;
+  }
+
+  const tabsEl = document.getElementById('directorio-profile-tabs');
+  if (tabsEl) {
+    const tabs = [
+      { id: 'TODOS', label: 'Todos', count: list.length },
+      ...CONTACT_TAG_OPTIONS.map((t) => ({ id: t, label: t, count: countByTag[t] }))
+    ];
+    tabsEl.innerHTML = tabs
+      .map(
+        (t) => `
+        <button class="status-tab-pill ${currentDirectoryTagFilter === t.id ? 'active' : ''}" onclick="setDirectoryProfileTab('${escapeHtml(t.id)}')">
+          <span>${escapeHtml(t.label)}</span>
+          <span class="status-tab-count">${formatNumberWithDots(t.count)}</span>
+        </button>
+      `
+      )
+      .join('');
+  }
+
+  const filtered = list.filter((c) => {
+    const tags = Array.isArray(c.tags) ? c.tags : [];
+    const matchTag = currentDirectoryTagFilter === 'TODOS' || tags.includes(currentDirectoryTagFilter);
+    const blob = [c.name, c.phone, c.email, c.document_id, c.notes, tags.join(' ')].join(' ').toLowerCase();
+    const matchSearch = !search || blob.includes(search);
+    return matchTag && matchSearch;
+  });
+
+  const countLabel = document.getElementById('directorio-count-label');
+  if (countLabel) {
+    countLabel.textContent = `Mostrando ${formatNumberWithDots(filtered.length)} de ${formatNumberWithDots(list.length)} contactos`;
+  }
+
+  const tbody = document.getElementById('directorio-tbody');
+  if (!tbody) return;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align:center; padding: 26px; color: var(--text-muted);">
+          No hay contactos en este filtro. Haz clic en <strong>"Nuevo Contacto"</strong> para crear uno.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((c) => {
+      const tags = Array.isArray(c.tags) ? c.tags : [];
+      const tagsHtml = tags.length > 0
+        ? tags.map((t) => `<span class="badge ${getContactTagBadgeClass(t)}">${escapeHtml(t)}</span>`).join(' ')
+        : `<span class="badge condicion-usado">Sin etiqueta</span>`;
+
+      const cleanPhone = String(c.phone || '').replace(/[^0-9]/g, '');
+      const waPhone = cleanPhone.length === 10 ? `57${cleanPhone}` : cleanPhone;
+      const waLink = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${c.name}, te saluda Carlos de Cartech Automóviles.`)}`
+        : '';
+
+      const isInvestor = tags.includes('Inversionista');
+      const capHtml = isInvestor
+        ? `<div style="font-size:12px; color:#34d399; font-weight:700;">Base: ${formatCOP(c.capital_base || 0)}</div>`
+        : `<span style="color:var(--text-muted); font-size:12px;">-</span>`;
+
+      return `
+        <tr>
+          <td>
+            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;">${tagsHtml}</div>
+            <div style="font-weight:700; color:#f8fafc;">${escapeHtml(c.name)}</div>
+            ${c.document_id ? `<div style="font-size:11.5px; color:var(--text-muted);">ID: ${escapeHtml(c.document_id)}</div>` : ''}
+          </td>
+          <td>
+            <div style="font-weight:600; font-family:monospace;">${escapeHtml(c.phone || '-')}</div>
+            ${c.email ? `<div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(c.email)}</div>` : ''}
+            ${waLink ? `<a href="${waLink}" target="_blank" style="display:inline-block; margin-top:4px; font-size:12px; color:#34d399; font-weight:700; text-decoration:none;">WhatsApp →</a>` : ''}
+          </td>
+          <td>${capHtml}</td>
+          <td style="max-width:240px; font-size:12.5px; color:#cbd5e1;">${escapeHtml(c.notes || '-')}</td>
+          <td>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="exportContact360PDF('${c.id}')" title="Informe 360° en PDF">PDF 360°</button>
+              <button class="btn btn-success btn-sm" onclick="exportContact360Excel('${c.id}')" title="Informe 360° en Excel">Excel 360°</button>
+            </div>
+          </td>
+          <td>
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-outline btn-sm" onclick="openDirectoryModal('${c.id}')">Editar</button>
+              <button class="btn btn-danger-ghost btn-sm" onclick="deleteDirectoryProfile('${c.id}')">✕</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function onContactTagCheckboxChange() {
+  const checked = Array.from(document.querySelectorAll('input[name="dir-tag"]:checked')).map((c) => c.value);
+  const capGroup = document.getElementById('group-dir-capital-base');
+  if (capGroup) {
+    capGroup.style.display = checked.includes('Inversionista') ? 'flex' : 'none';
+  }
+}
+
+function openDirectoryModal(contactId = null, defaultTag = null) {
+  const form = document.getElementById('form-directory-profile');
+  if (form) form.reset();
+
+  if (contactId) {
+    const c = getContactById(contactId);
+    if (!c) return;
+    document.getElementById('modal-dir-title').textContent = `Editar Contacto: ${c.name}`;
+    document.getElementById('dir-id').value = c.id;
+    document.getElementById('dir-nombre').value = c.name || '';
+    document.getElementById('dir-telefono').value = c.phone || '';
+    document.getElementById('dir-correo').value = c.email || '';
+    document.getElementById('dir-documento').value = c.document_id || '';
+    document.getElementById('dir-capital-base').value = c.capital_base ? formatNumberWithDots(c.capital_base) : '0';
+    document.getElementById('dir-notas').value = c.notes || '';
+    const tags = Array.isArray(c.tags) ? c.tags : [];
+    document.querySelectorAll('input[name="dir-tag"]').forEach((cb) => {
+      cb.checked = tags.includes(cb.value);
+    });
+  } else {
+    document.getElementById('modal-dir-title').textContent = 'Nuevo Contacto en Directorio';
+    document.getElementById('dir-id').value = '';
+    document.getElementById('dir-capital-base').value = '0';
+    const initialTag = defaultTag || (currentDirectoryTagFilter !== 'TODOS' ? currentDirectoryTagFilter : 'Cliente Final');
+    document.querySelectorAll('input[name="dir-tag"]').forEach((cb) => {
+      cb.checked = cb.value === initialTag;
+    });
+  }
+
+  onContactTagCheckboxChange();
+  document.getElementById('modal-directory-profile')?.classList.add('open');
+}
+
+async function saveDirectoryProfile(event) {
+  event.preventDefault();
+  if (!sb || !State.user) return;
+
+  const id = document.getElementById('dir-id').value;
+  const tags = Array.from(document.querySelectorAll('input[name="dir-tag"]:checked')).map((c) => c.value);
+  const isInvestor = tags.includes('Inversionista');
+
+  const payload = {
+    owner_id: State.user.id,
+    name: document.getElementById('dir-nombre').value.trim(),
+    phone: document.getElementById('dir-telefono').value.trim(),
+    email: document.getElementById('dir-correo').value.trim(),
+    document_id: document.getElementById('dir-documento').value.trim(),
+    tags: tags.length > 0 ? tags : ['Cliente Final'],
+    capital_base: isInvestor ? parseCurrencyInput(document.getElementById('dir-capital-base').value) : 0,
+    notes: document.getElementById('dir-notas').value.trim()
+  };
+
+  let res;
+  if (id) {
+    res = await sb.from('contacts').update(payload).eq('id', id).select().single();
+  } else {
+    res = await sb.from('contacts').insert(payload).select().single();
+  }
+
+  if (res.error) {
+    showToast('Error guardando contacto: ' + res.error.message, 'error');
+    return;
+  }
+
+  await loadAllFromSupabase(true);
+  closeModal('modal-directory-profile');
+  showToast('Contacto guardado en Supabase');
+}
+
+async function deleteDirectoryProfile(contactId) {
+  const c = getContactById(contactId);
+  if (!c) return;
+  if (!confirm(`¿Seguro que deseas eliminar a "${c.name}" del Directorio?`)) return;
+
+  const { error } = await sb.from('contacts').delete().eq('id', contactId);
+  if (error) {
+    showToast('Error eliminando contacto: ' + error.message, 'error');
+    return;
+  }
+  await loadAllFromSupabase(true);
+  showToast('Contacto eliminado');
+}

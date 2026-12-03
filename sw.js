@@ -1,10 +1,19 @@
-const CACHE_NAME = 'cartech-autos-v21';
+const CACHE_NAME = 'cartech-autos-v22';
 const OFFLINE_ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './app.js',
   './manifest.json',
+  './supabaseConfig.js',
+  './js/utils.js',
+  './js/auth.js',
+  './js/contactos.js',
+  './js/peritajes.js',
+  './js/crm.js',
+  './js/finanzas.js',
+  './js/inventario.js',
+  './js/reportes.js',
+  './js/main.js',
   './public/icon-192.png',
   './public/icon-512.png'
 ];
@@ -25,12 +34,12 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Estrategia Network-First: prioridad siempre a la red (sin caché vieja agresiva ni afectar sincronización Cloud)
+// Estrategia Network-First: prioridad siempre a la red (nunca intercepta Supabase API)
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
   if (
     event.request.method !== 'GET' ||
-    url.includes('ntfy.sh') ||
+    url.includes('supabase.co') ||
     url.includes('/api/')
   ) {
     return;

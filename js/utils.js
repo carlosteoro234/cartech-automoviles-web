@@ -1,0 +1,388 @@
+// ============================================================================
+// UTILIDADES COMPARTIDAS, ESTADO EN MEMORIA Y CARGA DESDE SUPABASE
+// ============================================================================
+window.State = {
+  user: null,
+  profile: null,
+  contacts: [],
+  money_locations: [],
+  inspections: [],
+  prospects: [],
+  vehicles: [],
+  vehicle_participants: [],
+  vehicle_expenses: [],
+  partner_movements: [],
+  own_expenses: [],
+  audit_logs: []
+};
+
+const CONTACT_TAG_OPTIONS = [
+  'Cliente Final',
+  'Comerciante',
+  'Taller',
+  'Inversionista',
+  'Socio de Negocio'
+];
+
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getCurrentMonthYYYYMM() {
+  return getTodayISO().slice(0, 7);
+}
+
+function formatMonthLabelES(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || 'Mes actual';
+  const [y, m] = ym.split('-');
+  const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  return `${names[Math.max(0, Math.min(11, Number(m) - 1))]} ${y}`;
+}
+
+function formatCOP(val) {
+  const num = Math.round(Number(val) || 0);
+  const sign = num < 0 ? '- ' : '';
+  return `${sign}$ ${Math.abs(num).toLocaleString('es-CO')}`;
+}
+
+function formatNumberWithDots(val) {
+  const num = Math.round(Number(val) || 0);
+  return num.toLocaleString('es-CO');
+}
+
+function parseCurrencyInput(str) {
+  if (typeof str === 'number') return Number.isFinite(str) ? str : 0;
+  const cleaned = String(str || '').replace(/[^0-9-]/g, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function formatCurrencyInput(inputEl) {
+  if (!inputEl) return;
+  const raw = String(inputEl.value || '').replace(/[^0-9]/g, '');
+  if (!raw) {
+    inputEl.value = '';
+    return;
+  }
+  inputEl.value = Number(raw).toLocaleString('es-CO');
+}
+
+function enforcePhoneDigits(inputEl) {
+  if (!inputEl) return;
+  inputEl.value = String(inputEl.value || '').replace(/[^0-9]/g, '');
+}
+
+function enforceAlphanumericPlate(inputEl) {
+  if (!inputEl) return;
+  inputEl.value = String(inputEl.value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '');
+}
+
+function normalizePlate(plate) {
+  return String(plate || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .trim();
+}
+
+function normalizePhoneKey(phone) {
+  const digits = String(phone || '').replace(/[^0-9]/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function closeModal(modalId) {
+  document.getElementById(modalId)?.classList.remove('open');
+}
+
+function showToast(message, type = 'success') {
+  let box = document.getElementById('cartech-toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'cartech-toast';
+    box.style.cssText =
+      'position:fixed; top:76px; right:18px; z-index:9999; padding:11px 16px; border-radius:10px; font-size:13px; font-weight:700; box-shadow:0 10px 28px rgba(0,0,0,0.45); transition:opacity 0.25s ease; max-width:340px;';
+    document.body.appendChild(box);
+  }
+  const palette = {
+    success: { bg: '#064e3b', border: '#10b981', color: '#d1fae5' },
+    warning: { bg: '#78350f', border: '#f59e0b', color: '#fef3c7' },
+    error: { bg: '#7f1d1d', border: '#ef4444', color: '#fee2e2' },
+    info: { bg: '#1e3a8a', border: '#3b82f6', color: '#dbeafe' }
+  };
+  const p = palette[type] || palette.info;
+  box.style.background = p.bg;
+  box.style.border = `1px solid ${p.border}`;
+  box.style.color = p.color;
+  box.textContent = message;
+  box.style.opacity = '1';
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => {
+    box.style.opacity = '0';
+  }, 3200);
+}
+
+function evaluateDocDate(dateStr, label) {
+  if (!dateStr) return { text: `${label}: Sin fecha`, cls: 'doc-none', hasAlert: false };
+  const target = new Date(dateStr + 'T00:00:00');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) {
+    return { text: `${label}: Vencido (${Math.abs(diffDays)}d)`, cls: 'doc-expired', hasAlert: true };
+  }
+  if (diffDays <= 30) {
+    return { text: `${label}: Vence en ${diffDays}d`, cls: 'doc-soon', hasAlert: true };
+  }
+  return { text: `${label}: ${dateStr}`, cls: 'doc-ok', hasAlert: false };
+}
+
+function calculateDaysInInventory(veh) {
+  if (!veh) return 0;
+  const startStr = veh.purchased_at || (veh.created_at ? String(veh.created_at).slice(0, 10) : getTodayISO());
+  const endStr = veh.status === 'VENDIDO' && veh.sold_at ? veh.sold_at : getTodayISO();
+  const s = new Date(startStr + 'T00:00:00');
+  const e = new Date(endStr + 'T00:00:00');
+  return Math.max(0, Math.round((e - s) / (1000 * 60 * 60 * 24)));
+}
+
+function getContactById(contactId) {
+  if (!contactId) return null;
+  return (State.contacts || []).find((c) => c.id === contactId) || null;
+}
+
+function getMoneyLocationById(locId) {
+  if (!locId) return null;
+  return (State.money_locations || []).find((m) => m.id === locId) || null;
+}
+
+function getInspectionById(inspId) {
+  if (!inspId) return null;
+  return (State.inspections || []).find((i) => i.id === inspId) || null;
+}
+
+function findInspectionsByPlate(plate) {
+  const norm = normalizePlate(plate);
+  if (!norm) return [];
+  return (State.inspections || []).filter((i) => normalizePlate(i.plate) === norm);
+}
+
+function setSyncStatusUI(text, isOk = true) {
+  const el = document.getElementById('save-status-indicator');
+  if (!el) return;
+  el.textContent = text || (IS_PROD_ENV ? 'Producción • Supabase' : 'PRUEBAS • Supabase');
+  el.style.color = isOk ? (IS_PROD_ENV ? '#34d399' : '#fbbf24') : '#f87171';
+  el.style.background = isOk
+    ? (IS_PROD_ENV ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.16)')
+    : 'rgba(239, 68, 68, 0.16)';
+  el.style.borderColor = isOk
+    ? (IS_PROD_ENV ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.4)')
+    : 'rgba(239, 68, 68, 0.4)';
+}
+
+// ============================================================================
+// CARGA COMPLETA DESDE SUPABASE (TODAS LAS TABLAS EN PARALELO)
+// ============================================================================
+async function loadAllFromSupabase(silent = false) {
+  if (!sb || !State.user) return false;
+  if (!silent) setSyncStatusUI('Sincronizando...', true);
+
+  try {
+    const [
+      profRes,
+      contRes,
+      locRes,
+      inspRes,
+      prospRes,
+      vehRes,
+      partRes,
+      vexpRes,
+      pmovRes,
+      oexpRes,
+      audRes
+    ] = await Promise.all([
+      sb.from('profiles').select('*').eq('id', State.user.id).maybeSingle(),
+      sb.from('contacts').select('*').order('created_at', { ascending: false }),
+      sb.from('money_locations').select('*').order('name', { ascending: true }),
+      sb.from('inspections').select('*').order('created_at', { ascending: false }),
+      sb.from('prospects').select('*').order('created_at', { ascending: false }),
+      sb.from('vehicles').select('*').order('created_at', { ascending: false }),
+      sb.from('vehicle_participants').select('*').order('created_at', { ascending: true }),
+      sb.from('vehicle_expenses').select('*').order('expense_date', { ascending: false }),
+      sb.from('partner_movements').select('*').order('movement_date', { ascending: false }),
+      sb.from('own_expenses').select('*').order('expense_date', { ascending: false }),
+      sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(80)
+    ]);
+
+    const errors = [profRes, contRes, locRes, inspRes, prospRes, vehRes, partRes, vexpRes, pmovRes, oexpRes, audRes]
+      .map((r) => r.error)
+      .filter(Boolean);
+    if (errors.length > 0) {
+      console.error('Supabase load errors:', errors);
+      setSyncStatusUI('Error de conexión', false);
+      showToast('Error consultando Supabase: ' + errors[0].message, 'error');
+      return false;
+    }
+
+    State.profile = profRes.data || null;
+    State.contacts = contRes.data || [];
+    State.money_locations = locRes.data || [];
+    State.inspections = inspRes.data || [];
+    State.prospects = prospRes.data || [];
+    State.vehicles = vehRes.data || [];
+    State.vehicle_participants = partRes.data || [];
+    State.vehicle_expenses = vexpRes.data || [];
+    State.partner_movements = pmovRes.data || [];
+    State.own_expenses = oexpRes.data || [];
+    State.audit_logs = audRes.data || [];
+
+    setSyncStatusUI(IS_PROD_ENV ? 'Producción • Supabase' : 'PRUEBAS • Supabase', true);
+    if (typeof updateAllViews === 'function') updateAllViews();
+    return true;
+  } catch (err) {
+    console.error(err);
+    setSyncStatusUI('Sin conexión', false);
+    if (!silent) showToast('No se pudo conectar a Supabase', 'error');
+    return false;
+  }
+}
+
+async function logAudit(action, vehicleId = null, reason = '', changes = {}) {
+  if (!sb || !State.user) return;
+  try {
+    await sb.from('audit_logs').insert({
+      owner_id: State.user.id,
+      vehicle_id: vehicleId || null,
+      user_id: State.user.id,
+      action: String(action || 'EVENT'),
+      reason: String(reason || ''),
+      changes: changes || {}
+    });
+  } catch (e) {
+    console.warn('audit_logs insert warning:', e);
+  }
+}
+
+async function adjustMoneyLocationBalanceDB(locationId, delta) {
+  if (!locationId || !delta) return;
+  const loc = getMoneyLocationById(locationId);
+  if (!loc) return;
+  const newBalance = (Number(loc.balance) || 0) + Number(delta);
+  const { error } = await sb
+    .from('money_locations')
+    .update({ balance: newBalance, updated_at: new Date().toISOString() })
+    .eq('id', locationId);
+  if (error) {
+    showToast('Error actualizando saldo de cuenta: ' + error.message, 'error');
+  } else {
+    loc.balance = newBalance;
+  }
+}
+
+function populateMoneyLocationsSelect(selectId, selectedId = '', includeEmpty = true, emptyLabel = '-- No mover mis cuentas --') {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  let html = includeEmpty ? `<option value="">${escapeHtml(emptyLabel)}</option>` : '';
+  (State.money_locations || []).forEach((loc) => {
+    const isSel = loc.id === selectedId ? 'selected' : '';
+    html += `<option value="${loc.id}" ${isSel}>${escapeHtml(loc.name)} (${formatCOP(loc.balance)})</option>`;
+  });
+  sel.innerHTML = html;
+}
+
+// ============================================================================
+// SELECTOR REUTILIZABLE DE CONTACTOS CON BÚSQUEDA + "+ CREAR RÁPIDO"
+// ============================================================================
+let quickContactTargetSelectId = null;
+let quickContactDefaultTag = 'Cliente Final';
+
+function populateContactSelect(selectId, selectedId = '', filterSearch = '', emptyLabel = '-- Seleccionar contacto --') {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const q = String(filterSearch || '').toLowerCase().trim();
+  const list = (State.contacts || []).filter((c) => {
+    if (!q) return true;
+    const blob = `${c.name || ''} ${c.phone || ''} ${(c.tags || []).join(' ')}`.toLowerCase();
+    return blob.includes(q);
+  });
+
+  let html = `<option value="">${escapeHtml(emptyLabel)}</option>`;
+  list.forEach((c) => {
+    const tagsStr = Array.isArray(c.tags) && c.tags.length > 0 ? ` [${c.tags.join(', ')}]` : '';
+    const phoneStr = c.phone ? ` • ${c.phone}` : '';
+    const isSel = c.id === selectedId ? 'selected' : '';
+    html += `<option value="${c.id}" ${isSel}>${escapeHtml(c.name)}${escapeHtml(phoneStr)}${escapeHtml(tagsStr)}</option>`;
+  });
+  sel.innerHTML = html;
+  if (selectedId) sel.value = selectedId;
+}
+
+function filterContactSelect(searchInputEl, selectId, emptyLabel = '-- Seleccionar contacto --') {
+  const sel = document.getElementById(selectId);
+  const currentVal = sel ? sel.value : '';
+  populateContactSelect(selectId, currentVal, searchInputEl.value, emptyLabel);
+}
+
+function openQuickContactModal(targetSelectId, defaultTag = 'Cliente Final') {
+  quickContactTargetSelectId = targetSelectId;
+  quickContactDefaultTag = defaultTag;
+  const form = document.getElementById('form-quick-contact');
+  if (form) form.reset();
+
+  document.querySelectorAll('input[name="qc-tag"]').forEach((cb) => {
+    cb.checked = cb.value === defaultTag;
+  });
+
+  document.getElementById('modal-quick-contact')?.classList.add('open');
+}
+
+async function saveQuickContact(event) {
+  event.preventDefault();
+  if (!sb || !State.user) return;
+  const name = document.getElementById('qc-name').value.trim();
+  const phone = document.getElementById('qc-phone').value.trim();
+  const notes = document.getElementById('qc-notes').value.trim();
+  const tags = Array.from(document.querySelectorAll('input[name="qc-tag"]:checked')).map((c) => c.value);
+  if (!name) return;
+
+  const { data, error } = await sb
+    .from('contacts')
+    .insert({
+      owner_id: State.user.id,
+      name,
+      phone,
+      tags: tags.length > 0 ? tags : [quickContactDefaultTag],
+      notes,
+      capital_base: 0
+    })
+    .select()
+    .single();
+
+  if (error) {
+    showToast('Error creando contacto: ' + error.message, 'error');
+    return;
+  }
+
+  State.contacts.unshift(data);
+  if (quickContactTargetSelectId) {
+    populateContactSelect(quickContactTargetSelectId, data.id);
+    const targetSel = document.getElementById(quickContactTargetSelectId);
+    if (targetSel) targetSel.dispatchEvent(new Event('change'));
+  }
+
+  closeModal('modal-quick-contact');
+  showToast(`Contacto "${data.name}" creado y vinculado`);
+  if (typeof renderDirectorySheet === 'function') renderDirectorySheet();
+}

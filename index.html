@@ -8,16 +8,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cartech" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Cartech Automóviles | Gestión Cloud de Inventario, Peritaje, CRM, Capital y Liquidez</title>
+  <title>Cartech Automóviles | Plataforma Cloud Supabase</title>
   <link rel="icon" type="image/png" href="./public/favicon.png" />
   <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <!-- =========================================================
-       PANTALLA DE INICIO DE SESIÓN OBLIGATORIA (SEGURIDAD CLOUD)
+       PANTALLA DE INICIO DE SESIÓN (SUPABASE AUTH REAL)
        ========================================================= -->
   <div class="auth-screen" id="auth-screen">
     <div class="auth-card">
@@ -31,7 +32,7 @@
         </div>
         <div style="text-align: center; margin-top: 2px;">
           <h2 style="font-size: 15px; color: #f8fafc;">Acceso Seguro</h2>
-          <p style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Ingresa tu correo y contraseña autorizados</p>
+          <p style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Inicia sesión con tu cuenta de Supabase</p>
         </div>
       </div>
 
@@ -40,35 +41,30 @@
       <form id="form-login" onsubmit="handleLoginSubmit(event)" style="display: flex; flex-direction: column; gap: 10px;">
         <div class="form-group">
           <label>Correo Electrónico</label>
-          <input type="email" id="login-email" placeholder="carlos@cartech.co" required autocomplete="username" />
+          <input type="email" id="login-email" placeholder="tu@correo.com" required autocomplete="username" />
         </div>
         <div class="form-group">
           <label>Contraseña</label>
           <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password" />
         </div>
-        <label style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: #cbd5e1; cursor: pointer; margin-top: 2px;">
-          <input type="checkbox" id="login-remember" checked style="width: auto;" />
-          <span>Mantener sesión iniciada</span>
-        </label>
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 9px 12px; font-size: 13px; margin-top: 2px;">
-          🔐 Ingresar
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 9px 12px; font-size: 13px; margin-top: 4px;">
+          Ingresar
         </button>
       </form>
 
       <div style="text-align: center; font-size: 10.5px; color: var(--text-muted); border-top: 1px solid var(--border-color); padding-top: 9px;">
-        <span id="auth-env-badge">☁️ Conexión Cloud Segura</span>
+        <span id="auth-env-badge">Supabase Auth</span>
       </div>
     </div>
   </div>
 
   <!-- =========================================================
-       CONTENEDOR PRINCIPAL PROTEGIDO (SOLO VISIBLE CON SESIÓN ACTIVA)
+       APLICACIÓN PRINCIPAL PROTEGIDA
        ========================================================= -->
   <div id="app-shell" style="display: none; min-height: 100vh; flex-direction: column;">
-    <!-- Barra Superior Corporativa Fija -->
     <header class="app-topbar">
       <div class="topbar-left">
-        <div class="topbar-brand-click" onclick="goHome()" title="Ir a la Página Principal">
+        <div class="topbar-brand-click" onclick="goHome()" title="Ir al Inicio">
           <div class="cartech-logo-box">
             <div class="cartech-logo-split">
               <span class="cartech-logo-car" style="font-size: 18px; padding: 2px 8px;">CAR</span>
@@ -79,8 +75,20 @@
         </div>
         <button class="btn btn-outline btn-sm" id="topbar-btn-home" onclick="goHome()" style="display: none;">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-          <span>Volver al Inicio</span>
+          <span>Inicio</span>
         </button>
+      </div>
+
+      <!-- Buscador Global por Placa (Prospectos + Peritajes + Inventario) -->
+      <div class="global-plate-search-wrap" id="global-plate-search-wrap">
+        <input
+          type="text"
+          id="global-plate-search"
+          placeholder="Buscar placa global (ej: KLP842)..."
+          oninput="handleGlobalPlateSearch(this.value)"
+          autocomplete="off"
+        />
+        <div class="global-plate-results" id="global-plate-results" style="display: none;"></div>
       </div>
 
       <div class="topbar-right">
@@ -89,1786 +97,651 @@
           <span>Instalar App</span>
         </button>
         <div id="save-status-indicator" style="font-size: 11.5px; color: #34d399; padding: 5px 10px; background: rgba(16, 185, 129, 0.12); border-radius: 999px; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 600;">
-          Nube Cartech Activa
+          Supabase
         </div>
-        <span class="topbar-user-pill" id="topbar-user-email">carlos@cartech.co</span>
+        <span class="topbar-user-pill" id="topbar-user-email">usuario</span>
         <button class="btn btn-danger-ghost btn-sm" onclick="handleLogout()">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
-          <span class="hide-xs">Cerrar sesión</span>
+          <span class="hide-xs">Salir</span>
         </button>
       </div>
     </header>
 
-    <!-- Contenido Principal -->
     <main class="main-content">
-
-      <!-- ==========================================
-           PÁGINA PRINCIPAL: MENÚ DE MÓDULOS (ESTÉTICA AUTOMOTRIZ PREMIUM)
-           ========================================== -->
+      <!-- HOME -->
       <section class="sheet-view active" id="sheet-home">
         <div class="modules-grid">
           <button class="module-card mod-indigo" onclick="openModule('inventario')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/>
-                <circle cx="7" cy="17" r="2"/>
-                <path d="M9 17h6"/>
-                <circle cx="17" cy="17" r="2"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg></div>
             <h3>Inventario</h3>
             <span class="module-card-sub">Vehículos y estados</span>
           </button>
 
           <button class="module-card mod-amber" onclick="openModule('peritaje')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
-                <path d="m9 12 2 2 4-4"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
             <h3>Peritajes</h3>
-            <span class="module-card-sub">Inspección técnica</span>
+            <span class="module-card-sub">Inspección por placa</span>
           </button>
 
           <button class="module-card mod-cyan" onclick="openModule('prospectos')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/>
-                <path d="M4 6h.01"/>
-                <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/>
-                <path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/>
-                <path d="M12 18h.01"/>
-                <path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/>
-                <circle cx="12" cy="12" r="2"/>
-                <path d="m13.41 10.59 5.66-5.66"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg></div>
             <h3>Prospectos</h3>
             <span class="module-card-sub">Compra y venta</span>
           </button>
 
           <button class="module-card mod-violet" onclick="openModule('directorio')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
-                <circle cx="12" cy="8" r="2"/>
-                <path d="M15 13a3 3 0 1 0-6 0"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><circle cx="12" cy="8" r="2"/><path d="M15 13a3 3 0 1 0-6 0"/></svg></div>
             <h3>Directorio</h3>
-            <span class="module-card-sub">Clientes y talleres</span>
+            <span class="module-card-sub">Contactos e Informe 360°</span>
           </button>
 
           <button class="module-card mod-emerald" onclick="openModule('socios')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
-                <polyline points="16 7 22 7 22 13"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
             <h3>Finanzas y Socios</h3>
             <span class="module-card-sub">Capital y utilidades</span>
           </button>
 
           <button class="module-card mod-teal" onclick="openModule('gastos-propios')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
-                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
             <h3>Liquidez y Gastos</h3>
-            <span class="module-card-sub">Bancos y egresos</span>
+            <span class="module-card-sub">Cuentas y egresos</span>
           </button>
 
           <button class="module-card mod-titanium" onclick="openModule('dispositivos')">
-            <div class="module-card-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="21" x2="14" y1="4" y2="4"/>
-                <line x1="10" x2="3" y1="4" y2="4"/>
-                <line x1="21" x2="12" y1="12" y2="12"/>
-                <line x1="8" x2="3" y1="12" y2="12"/>
-                <line x1="21" x2="16" y1="20" y2="20"/>
-                <line x1="12" x2="3" y1="20" y2="20"/>
-                <line x1="14" x2="14" y1="2" y2="6"/>
-                <line x1="8" x2="8" y1="10" y2="14"/>
-                <line x1="16" x2="16" y1="18" y2="22"/>
-              </svg>
-            </div>
+            <div class="module-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg></div>
             <h3>Configuración</h3>
-            <span class="module-card-sub">Usuarios y nube</span>
+            <span class="module-card-sub">Seguridad y respaldo</span>
           </button>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 1: INVENTARIO DE VEHÍCULOS
-           ========================================== -->
+      <!-- MÓDULO 1: INVENTARIO -->
       <section class="sheet-view" id="sheet-inventario">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()">
-            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            <span>Volver al Inicio</span>
-          </button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-indigo">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
-            </div>
-            <div>
-              <h2>Inventario Maestro de Vehículos</h2>
-              <p>Gestión de vehículos nuevos y usados, estados, gastos por carro, peritaje de solo lectura y plantillas WhatsApp.</p>
-            </div>
+            <div class="module-header-squircle mod-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg></div>
+            <div><h2>Inventario de Vehículos</h2><p>Creación rápida en EN_COMPRA, checklist SOAT/Tecno/Seguro/Prenda y liquidación flexible.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-success" onclick="exportToExcel()">
-              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>Descargar Inventario</span>
-            </button>
-            <button class="btn btn-primary" onclick="openVehicleModal()">
-              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-              <span>Nuevo Vehículo</span>
-            </button>
+            <button class="btn btn-success" onclick="exportToExcel()">Descargar Excel</button>
+            <button class="btn btn-primary" onclick="openVehicleModal()">+ Nuevo Vehículo</button>
           </div>
         </div>
-
-        <!-- KPIs de Vehículos en Inventario -->
         <div class="kpi-grid" id="inventario-kpis"></div>
-
-        <!-- PESTAÑAS RÁPIDAS POR ESTADO (Evita saturación visual) -->
         <div class="status-tabs-bar" id="inventory-status-tabs"></div>
-
-        <!-- Barra de Búsqueda y Filtros Adicionales -->
         <div class="filter-bar">
-          <div class="filter-group" style="flex: 2;">
-            <label>Buscar por Placa, Marca, Línea o Propietario</label>
-            <input type="text" id="filter-veh-search" placeholder="Ej: KLP-842, Mazda, Toyota, Carlos..." oninput="renderInventory()" />
-          </div>
-          <div class="filter-group">
-            <label>Filtrar por Estado</label>
-            <select id="filter-veh-status" onchange="setInventoryStatusTab(this.value)">
-              <option value="DISPONIBLES">🟢 Disponibles (Sin Vendidos)</option>
-              <option value="En Compra">🟣 En Compra</option>
-              <option value="Alistamiento">🟡 En Preparación / Alistamiento</option>
-              <option value="Publicado">🔵 Publicados (En Venta)</option>
-              <option value="Vendido">🏆 Vendidos (Liquidados)</option>
-              <option value="TODOS">📋 Todos los vehículos</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label>Condición</label>
-            <select id="filter-veh-condicion" onchange="renderInventory()">
-              <option value="TODOS">Nuevos y Usados</option>
-              <option value="Usado">Usado</option>
-              <option value="Nuevo">Nuevo (0 km)</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label>Alerta SOAT / Tecno</label>
-            <select id="filter-veh-docs" onchange="renderInventory()">
-              <option value="TODOS">Todos</option>
-              <option value="ALERTA">⚠️ Próximos a vencer o vencidos</option>
-            </select>
-          </div>
+          <div class="filter-group" style="flex:2;"><label>Buscar por Placa, Marca, Modelo o Contacto</label><input type="text" id="filter-veh-search" placeholder="Ej: KLP-842, Mazda, Juan..." oninput="renderInventory()" /></div>
         </div>
-
-        <!-- Tabla de Vehículos -->
         <div class="card-panel">
-          <div class="card-header">
-            <h3 id="inventario-table-heading">Listado Maestro de Vehículos</h3>
-            <span id="inventario-count-label" style="font-size: 13px; color: var(--text-muted);"></span>
-          </div>
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Vehículo / Kilometraje</th>
-                  <th>Placa / Modelo</th>
-                  <th>Propietario</th>
-                  <th>SOAT / Tecno / Peritaje</th>
-                  <th>Estado Actual</th>
-                  <th>Costo Total y Capital (Carlos / Socios)</th>
-                  <th>Precio Venta / Publ.</th>
-                  <th>Ganancia Neta y Reparto</th>
-                  <th>Acciones y WhatsApp</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Vehículo / Placa / Prenda</th><th>Estado / Días</th><th>SOAT / Tecno / Seguro</th><th>Vendedor / Comprador</th><th>Compra + Gastos</th><th>Venta / Utilidad</th><th>Acciones</th></tr></thead>
               <tbody id="inventory-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 2: HOJA DE PERITAJE (HERRAMIENTA TÉCNICA ULTRA SIMPLIFICADA)
-           ========================================== -->
+      <!-- MÓDULO 2: PERITAJES -->
       <section class="sheet-view" id="sheet-peritaje">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-amber">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
-            </div>
-            <div>
-              <h2>Peritajes Técnicos</h2>
-              <p>Herramienta rápida de inspección vinculada en tiempo real a tus Prospectos de Compra.</p>
-            </div>
+            <div class="module-header-squircle mod-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <div><h2>Peritajes Independientes</h2><p>Amarrados a la placa y conservados siempre en el historial técnico.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-outline" onclick="openModule('prospectos'); setProspectCategory('COMPRA');">Ir a Prospectos de Compra</button>
+            <button class="btn btn-primary" onclick="openPeritajeModal()">+ Nuevo Peritaje</button>
           </div>
         </div>
-
-        <!-- Pestañas discretas: Activos (Editables) vs Historial PDF (Inventario Solo Lectura) -->
-        <div class="status-tabs-bar" id="peritaje-view-tabs">
-          <button class="status-tab-pill active" id="tab-per-activos" onclick="setPeritajeViewTab('ACTIVOS')">
-            <span>🔧 Por Peritar / Activos</span>
-            <span class="status-tab-count" id="count-per-activos">0</span>
-          </button>
-          <button class="status-tab-pill" id="tab-per-historial" onclick="setPeritajeViewTab('HISTORIAL')">
-            <span>🔒 Historial PDF (Inventario)</span>
-            <span class="status-tab-count" id="count-per-historial">0</span>
-          </button>
+        <div class="status-tabs-bar">
+          <button class="status-tab-pill active" id="tab-per-activos" onclick="setPeritajeViewTab('TODOS')"><span>Todos los Peritajes</span><span class="status-tab-count" id="count-per-activos">0</span></button>
+          <button class="status-tab-pill" id="tab-per-historial" onclick="setPeritajeViewTab('INVENTARIO')"><span>En Inventario (Solo Lectura)</span><span class="status-tab-count" id="count-per-historial">0</span></button>
         </div>
-
         <div class="filter-bar">
-          <div class="filter-group" style="flex: 2;">
-            <label>Buscar por Placa o Vehículo</label>
-            <input type="text" id="filter-peritaje-search" placeholder="Ej: KLP-842, Mazda, Toyota..." oninput="renderPeritajeSheet()" />
-          </div>
-          <div class="filter-group" id="group-filter-peritaje-estado">
-            <label>Estado del Peritaje</label>
-            <select id="filter-peritaje-estado" onchange="renderPeritajeSheet()">
-              <option value="TODOS">📋 Todos</option>
-              <option value="PENDIENTE">⚪ Pendiente</option>
-              <option value="REALIZADO">✅ Realizado</option>
-            </select>
-          </div>
+          <div class="filter-group" style="flex:2;"><label>Buscar por Placa o Modelo</label><input type="text" id="filter-peritaje-search" placeholder="Ej: KLP-842, Mazda..." oninput="renderPeritajeSheet()" /></div>
         </div>
-
-        <!-- Vista 1: Peritajes Editables (Prospectos de Compra — Cero datos comerciales) -->
-        <div class="card-panel" id="panel-peritaje-activos">
-          <div class="card-header">
-            <h3>🔧 Vehículos para Peritaje Técnico</h3>
-          </div>
+        <div class="card-panel">
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Placa</th>
-                  <th>Vehículo / Modelo</th>
-                  <th>Fecha</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Placa</th><th>Vehículo / Daños</th><th>Fecha</th><th>Puntaje / Estado</th><th>Acciones</th></tr></thead>
               <tbody id="peritaje-prospects-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Vista 2: Historial PDF en Inventario (SOLO LECTURA) -->
-        <div class="card-panel" id="panel-peritaje-historial" style="display: none;">
-          <div class="card-header">
-            <div>
-              <h3>🔒 Historial PDF — Vehículos en Inventario</h3>
-              <span style="font-size: 12px; color: #fbbf24; font-weight: 600;">Solo lectura (Registro histórico de consulta y descarga PDF)</span>
-            </div>
-          </div>
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Placa</th>
-                  <th>Vehículo / Modelo</th>
-                  <th>Fecha Peritaje</th>
-                  <th>Estado</th>
-                  <th>Solo Lectura / PDF</th>
-                </tr>
-              </thead>
-              <tbody id="peritaje-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 3: PROSPECTOS (VENTA Y COMPRA + WHATSAPP)
-           ========================================== -->
+      <!-- MÓDULO 3: PROSPECTOS -->
       <section class="sheet-view" id="sheet-prospectos">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-cyan">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>
-            </div>
-            <div>
-              <h2>Prospectos de Venta y Compra</h2>
-              <p>Gestiona clientes interesados en comprar tus vehículos y dueños ofreciendo carros para inventario.</p>
-            </div>
+            <div class="module-header-squircle mod-cyan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/></svg></div>
+            <div><h2>Prospectos (Compra y Venta)</h2><p>Vinculados al Directorio único de contactos y al historial de peritajes.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-primary" onclick="openProspectModal(null, 'VENTA')"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Prospecto Venta</span></button>
-            <button class="btn btn-success" onclick="openProspectModal(null, 'COMPRA')"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Prospecto Compra</span></button>
+            <button class="btn btn-success" onclick="openProspectModal(null, 'COMPRA')">+ Prospecto Compra</button>
+            <button class="btn btn-primary" onclick="openProspectModal(null, 'VENTA')">+ Prospecto Venta</button>
           </div>
         </div>
-
-        <!-- Selector Principal: Prospectos de Venta vs Prospectos de Compra -->
         <div class="prospect-type-switcher" id="prospect-type-switcher"></div>
-
-        <!-- KPIs de Prospectos -->
-        <div class="kpi-grid" id="prospectos-kpis"></div>
-
-        <!-- Pestañas rápidas por Estado del Prospecto -->
         <div class="status-tabs-bar" id="prospects-status-tabs"></div>
-
-        <!-- Filtros de Prospectos -->
         <div class="filter-bar">
-          <div class="filter-group" style="flex: 2;">
-            <label>Buscar por Nombre, Teléfono, Placa, Vehículo o Notas</label>
-            <input type="text" id="filter-prosp-search" placeholder="Ej: Andrés, 310..., Mazda 3, KLP-842..." oninput="renderProspectsSheet()" />
-          </div>
-          <div class="filter-group" id="group-filter-prosp-vehiculo">
-            <label>Filtrar por Vehículo de Nuestro Inventario</label>
-            <select id="filter-prosp-vehiculo" onchange="renderProspectsSheet()">
-              <option value="TODOS">Todos los vehículos</option>
-            </select>
-          </div>
+          <div class="filter-group" style="flex:2;"><label>Buscar por Contacto, Placa, Vehículo o Notas</label><input type="text" id="filter-prosp-search" placeholder="Buscar..." oninput="renderProspectsSheet()" /></div>
         </div>
-
-        <!-- Tabla CRM de Prospectos -->
         <div class="card-panel">
-          <div class="card-header">
-            <h3 id="prospectos-table-title">👥 Listado de Prospectos</h3>
-            <span id="prospectos-count-label" style="font-size: 13px; color: var(--text-muted);"></span>
-          </div>
           <div class="table-responsive">
             <table>
-              <thead id="prospectos-thead"></thead>
+              <thead><tr><th>Contacto</th><th>Vehículo / Placa / Peritaje</th><th>Estado</th><th>Notas</th><th>Fecha</th><th>Acciones</th></tr></thead>
               <tbody id="prospectos-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO NUEVO: DIRECTORIO Y PERFILES (CLIENTE FINAL / COMERCIANTE / PROVEEDOR)
-           ========================================== -->
+      <!-- MÓDULO 4: DIRECTORIO UNIFICADO -->
       <section class="sheet-view" id="sheet-directorio">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-violet">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><circle cx="12" cy="8" r="2"/><path d="M15 13a3 3 0 1 0-6 0"/></svg>
-            </div>
-            <div>
-              <h2>Directorio y Perfiles</h2>
-              <p>Contactos clasificados en Cliente Final, Comerciante y Proveedores (talleres, latonería, repuestos y trámites).</p>
-            </div>
+            <div class="module-header-squircle mod-violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><circle cx="12" cy="8" r="2"/></svg></div>
+            <div><h2>Directorio Maestro de Contactos</h2><p>Contactos unificados con etiquetas múltiples e Informe 360° en PDF y Excel.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-primary" onclick="openDirectoryModal()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Nuevo Contacto</span></button>
+            <button class="btn btn-primary" onclick="openDirectoryModal()">+ Nuevo Contacto</button>
           </div>
         </div>
-
-        <!-- KPIs del Directorio -->
         <div class="kpi-grid" id="directorio-kpis"></div>
-
-        <!-- Filtros rápidos por Tipo de Perfil -->
         <div class="status-tabs-bar" id="directorio-profile-tabs"></div>
-
-        <!-- Buscador rápido por nombre, teléfono, ciudad o especialidad -->
         <div class="filter-bar">
-          <div class="filter-group" style="flex: 2;">
-            <label>Buscador Rápido (Nombre, Teléfono, Ciudad o Especialidad)</label>
-            <input type="text" id="filter-dir-search" placeholder="Ej: Latonería, Bancolombia, 310..., Taller, Bogotá, Mazda..." oninput="renderDirectorySheet()" />
-          </div>
-          <div class="filter-group">
-            <label>Filtrar por Tipo de Perfil</label>
-            <select id="filter-dir-tipo" onchange="setDirectoryProfileTab(this.value)">
-              <option value="TODOS">📋 Todos los perfiles</option>
-              <option value="CLIENTE_VENTA">🏷️ Cliente de Venta (Prospectos)</option>
-              <option value="CLIENTE_COMPRA">🚗 Cliente de Compra (Prospectos)</option>
-              <option value="CLIENTE_FINAL">👤 Cliente Final</option>
-              <option value="COMERCIANTE">🏢 Cliente Comerciante</option>
-              <option value="PROVEEDOR">🔧 Proveedor (Talleres / Repuestos / Trámites)</option>
-            </select>
-          </div>
+          <div class="filter-group" style="flex:2;"><label>Buscar Contacto</label><input type="text" id="filter-dir-search" placeholder="Nombre, teléfono, etiqueta o nota..." oninput="renderDirectorySheet()" /></div>
         </div>
-
-        <!-- Tabla de Directorio y Perfiles -->
         <div class="card-panel">
-          <div class="card-header">
-            <h3 id="directorio-table-title">📇 Contactos Registrados en el Directorio</h3>
-            <span id="directorio-count-label" style="font-size: 13px; color: var(--text-muted);"></span>
-          </div>
+          <div class="card-header"><h3>Contactos Registrados</h3><span id="directorio-count-label" style="font-size:12.5px; color:var(--text-muted);"></span></div>
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Perfil / Nombre</th>
-                  <th>Teléfono / WhatsApp / Correo</th>
-                  <th>Ciudad / Sector</th>
-                  <th>Especialidad / Vehículo / Calificación</th>
-                  <th>Notas / Historial</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Etiquetas / Nombre</th><th>Teléfono / Correo</th><th>Capital Base</th><th>Notas</th><th>Informe 360°</th><th>Acciones</th></tr></thead>
               <tbody id="directorio-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 4: GESTIÓN DE SOCIOS, CAPITAL INVERTIDO Y GANANCIAS
-           ========================================== -->
+      <!-- MÓDULO 5: FINANZAS Y SOCIOS -->
       <section class="sheet-view" id="sheet-socios">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-emerald">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-            </div>
-            <div>
-              <h2>Finanzas, Socios y Capital Invertido</h2>
-              <p>Control centralizado del capital invertido en tiempo real (Propio Carlos vs. Cada Socio) y ganancias netas por mes.</p>
-            </div>
+            <div class="module-header-squircle mod-emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
+            <div><h2>Finanzas, Socios y Capital Invertido</h2><p>Capital Base, Disponible, Ganancias Netas del mes actual e Historial Mensual.</p></div>
           </div>
-          <div class="top-actions" style="align-items: center;">
-            <input type="month" id="filter-socios-mes" onchange="renderPartnersSheet()" style="width: auto; min-width: 165px;" title="Seleccionar mes para consultar Ganancias Netas" />
+          <div class="top-actions" style="align-items:center;">
+            <input type="month" id="filter-socios-mes" onchange="renderPartnersSheet()" style="width:auto; min-width:160px;" />
             <button class="btn btn-outline btn-sm" onclick="resetSociosMonthToCurrent()">Mes Actual</button>
-            <button class="btn btn-primary" onclick="openPartnerModal()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Agregar Socio</span></button>
+            <button class="btn btn-primary" onclick="openDirectoryModal(null, 'Inversionista')">+ Agregar Socio</button>
           </div>
         </div>
-
         <div class="kpi-grid" id="socios-kpis"></div>
-
-        <!-- Desglose Individualizado en Hoja de Socios -->
         <div class="card-panel">
-          <div class="card-header">
-            <h3>💼 Desglose de Capital Invertido en Tiempo Real (Propio Carlos vs. Cada Socio)</h3>
-          </div>
+          <div class="card-header"><h3>Desglose de Capital en Tiempo Real</h3></div>
           <div class="capital-breakdown-grid" id="socios-capital-breakdown"></div>
         </div>
-
         <div class="card-panel">
-          <div class="card-header">
-            <h3>📇 Base de Datos de Socios, Capital Base y Ganancias por Pagar</h3>
-            <button class="btn btn-primary btn-sm" onclick="openPartnerModal()">+ Nuevo Socio</button>
-          </div>
+          <div class="card-header"><h3>Socios, Capital Base y Ganancias por Pagar</h3></div>
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Nombre del Socio</th>
-                  <th>Tipo</th>
-                  <th>Capital Base Total ($)</th>
-                  <th>Invertido Activo ($)</th>
-                  <th>Capital Disponible ($)</th>
-                  <th>Ganancias por Pagar ($)</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Socio</th><th>Tipo</th><th>Capital Base</th><th>Invertido Activo</th><th>Disponible</th><th>Por Pagar</th><th>Acciones</th></tr></thead>
               <tbody id="partners-db-tbody"></tbody>
             </table>
           </div>
         </div>
-
         <div class="card-panel">
-          <div class="card-header">
-            <h3>📅 Historial Mensual de Ganancias Netas (Todos los Meses)</h3>
-            <span style="font-size: 12px; color: var(--text-muted);">Los meses anteriores se conservan aquí sin mezclarse con el saldo del mes actual</span>
-          </div>
+          <div class="card-header"><h3>Historial Mensual de Ganancias Netas</h3></div>
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Mes / Año</th>
-                  <th>Carros Vendidos</th>
-                  <th>Ganancias Netas Carlos ($)</th>
-                  <th>Ganancias Netas Socios ($)</th>
-                  <th>Utilidad Total del Mes ($)</th>
-                  <th>Consultar</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Mes / Año</th><th>Vendidos</th><th>Ganancia Carlos</th><th>Ganancia Socios</th><th>Utilidad Total</th><th>Ver</th></tr></thead>
               <tbody id="socios-monthly-history-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card-panel">
-          <div class="card-header">
-            <h3>📊 Liquidación de Capital y Ganancias por Vehículo</h3>
-            <select id="filter-liquidacion-estado" onchange="renderPartnersSheet()" style="width: auto; min-width: 220px;">
-              <option value="TODOS">Todos los vehículos</option>
-              <option value="EN_PROCESO">🟢 En Inventario Activo (Capital Invertido)</option>
-              <option value="Vendido">🏆 Solo Vendidos (Liquidación Final)</option>
-            </select>
-          </div>
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Vehículo</th>
-                  <th>Estado / Días</th>
-                  <th>Costo Total</th>
-                  <th>Capital Carlos vs. Capital Socios</th>
-                  <th>Precio Venta</th>
-                  <th>Ganancia Neta Final</th>
-                  <th>Pago Ganancia a Socio(s)</th>
-                  <th>Ganancia Libre Carlos</th>
-                  <th>PDF Cuentas Socios</th>
-                </tr>
-              </thead>
-              <tbody id="settlements-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 5: UBICACIONES DE DINERO LIBRE (LIQUIDEZ) Y GASTOS PROPIOS
-           ========================================== -->
+      <!-- MÓDULO 6: LIQUIDEZ Y GASTOS PROPIOS -->
       <section class="sheet-view" id="sheet-gastos-propios">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
-            </div>
-            <div>
-              <h2>Liquidez Disponible y Gastos Propios</h2>
-              <p>Controla tus saldos en Cuentas Bancarias y Efectivo Físico; cada gasto descuenta automáticamente del saldo seleccionado.</p>
-            </div>
+            <div class="module-header-squircle mod-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
+            <div><h2>Liquidez y Gastos Propios</h2><p>Cuentas con ajuste manual de saldo y descuentos automáticos.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-success" onclick="openMoneyLocationModal()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Cuenta / Efectivo</span></button>
-            <button class="btn btn-primary" onclick="openOwnExpenseModal()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Registrar Gasto</span></button>
+            <button class="btn btn-success" onclick="openMoneyLocationModal()">+ Nueva Cuenta</button>
+            <button class="btn btn-primary" onclick="openOwnExpenseModal()">+ Registrar Gasto</button>
           </div>
         </div>
-
-        <!-- KPIs de Liquidez Disponible y Gastos -->
         <div class="kpi-grid" id="liquidez-kpis"></div>
-
-        <!-- Gestor de Ubicaciones de Dinero Libre (Cuentas Bancarias y Efectivo Físico) -->
         <div class="card-panel">
-          <div class="card-header">
-            <div>
-              <h3>🏦 Ubicaciones de Dinero Libre (Liquidez Disponible Pendiente de Gasto)</h3>
-              <span style="font-size: 12.5px; color: var(--text-muted);">Cada vez que registras un gasto propio o gasto de vehículo, se descuenta automáticamente de la ubicación que elijas.</span>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="openMoneyLocationModal()">+ Nueva Cuenta o Efectivo Físico</button>
-          </div>
-          <div class="money-locations-grid" id="money-locations-container"></div>
+          <div class="card-header"><h3>Ubicaciones de Dinero Libre</h3></div>
+          <div class="capital-breakdown-grid" id="money-locations-container"></div>
         </div>
-
-        <!-- Filtros de Gastos Propios por Semana, Mes o Año -->
         <div class="filter-bar">
-          <div class="filter-group" style="min-width: 280px;">
-            <label>Filtrar Gastos por Período:</label>
-            <div class="period-tabs">
-              <button class="period-tab" id="tab-period-semana" onclick="setExpensePeriodMode('SEMANA')">📅 Semana</button>
-              <button class="period-tab active" id="tab-period-mes" onclick="setExpensePeriodMode('MES')">🗓️ Mes</button>
-              <button class="period-tab" id="tab-period-anio" onclick="setExpensePeriodMode('ANIO')">📆 Año</button>
-              <button class="period-tab" id="tab-period-todos" onclick="setExpensePeriodMode('TODOS')">Todos</button>
-            </div>
-          </div>
-
-          <div class="filter-group" id="period-picker-week-group" style="display: none;">
-            <label>Seleccionar Semana</label>
-            <input type="week" id="filter-exp-week" onchange="renderOwnExpenses()" />
-          </div>
-
-          <div class="filter-group" id="period-picker-month-group">
-            <label>Seleccionar Mes</label>
-            <input type="month" id="filter-exp-month" onchange="renderOwnExpenses()" />
-          </div>
-
-          <div class="filter-group" id="period-picker-year-group" style="display: none;">
-            <label>Seleccionar Año</label>
-            <select id="filter-exp-year" onchange="renderOwnExpenses()"></select>
-          </div>
-
-          <div class="filter-group">
-            <label>Categoría</label>
-            <select id="filter-exp-cat" onchange="renderOwnExpenses()">
-              <option value="TODAS">Todas las categorías</option>
+          <div class="filter-group"><label>Mes</label><input type="month" id="filter-exp-month" onchange="renderOwnExpensesSheet()" /></div>
+          <div class="filter-group"><label>Categoría</label>
+            <select id="filter-exp-cat" onchange="renderOwnExpensesSheet()">
+              <option value="TODAS">Todas</option>
               <option value="Arriendo / Local">Arriendo / Local</option>
               <option value="Publicidad / Redes">Publicidad / Redes</option>
               <option value="Transporte / Combustible">Transporte / Combustible</option>
               <option value="Servicios / Internet">Servicios / Internet</option>
               <option value="Personal / Alimentación">Personal / Alimentación</option>
               <option value="Impuestos / Contabilidad">Impuestos / Contabilidad</option>
-              <option value="Otros Gastos Propios">Otros Gastos Propios</option>
+              <option value="Otros">Otros</option>
             </select>
           </div>
-
-          <div class="filter-group">
-            <label>Buscar Concepto</label>
-            <input type="text" id="filter-exp-search" placeholder="Buscar gasto..." oninput="renderOwnExpenses()" />
-          </div>
+          <div class="filter-group" style="flex:2;"><label>Buscar Concepto</label><input type="text" id="filter-exp-search" placeholder="Buscar gasto..." oninput="renderOwnExpensesSheet()" /></div>
         </div>
-
         <div class="kpi-grid" id="gastos-propios-kpis"></div>
-
         <div class="card-panel">
-          <div class="card-header">
-            <h3 id="own-expenses-table-title">Listado de Gastos Propios</h3>
-            <span id="own-expenses-count" style="font-size: 13px; color: var(--text-muted);"></span>
-          </div>
           <div class="table-responsive">
             <table>
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Semana / Mes</th>
-                  <th>Concepto / Descripción</th>
-                  <th>Categoría</th>
-                  <th>Ubicación de Dinero (Origen)</th>
-                  <th>Valor ($)</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Cuenta</th><th>Valor</th><th>Eliminar</th></tr></thead>
               <tbody id="own-expenses-tbody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ==========================================
-           MÓDULO 6: CONFIGURACIÓN, USUARIOS, CONTRASEÑAS, NUBE Y EXCEL
-           ========================================== -->
+      <!-- MÓDULO 7: CONFIGURACIÓN -->
       <section class="sheet-view" id="sheet-dispositivos">
-        <div class="module-back-bar">
-          <button class="btn btn-outline btn-sm" onclick="goHome()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg><span>Volver al Inicio</span></button>
-        </div>
+        <div class="module-back-bar"><button class="btn btn-outline btn-sm" onclick="goHome()">Volver al Inicio</button></div>
         <div class="top-bar">
           <div class="page-title page-title-with-icon">
-            <div class="module-header-squircle mod-titanium">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
-            </div>
-            <div>
-              <h2>Configuración — Cartech Automóviles</h2>
-              <p>Gestiona usuarios autorizados, contraseñas de acceso, datos de empresa para PDFs, nube y copias de seguridad.</p>
-            </div>
+            <div class="module-header-squircle mod-titanium"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/></svg></div>
+            <div><h2>Configuración — Supabase</h2><p>Sesión segura, cambio de contraseña, Excel e importador temporal de respaldo JSON.</p></div>
           </div>
           <div class="top-actions">
-            <button class="btn btn-outline" onclick="forceCloudSyncNow()"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span>Sincronizar Nube</span></button>
+            <button class="btn btn-outline" id="btn-install-pwa-config" onclick="triggerInstallPWA()" style="display:none;">Instalar App</button>
+            <button class="btn btn-outline" onclick="loadAllFromSupabase(false)">Recargar de Supabase</button>
           </div>
         </div>
 
-        <!-- 1. GESTIÓN DE USUARIOS Y CONTRASEÑAS -->
-        <div class="card-panel">
-          <div class="card-header">
-            <div>
-              <h3>👥 Usuarios Autorizados y Contraseñas (Sincronizado en la Nube)</h3>
-              <span style="font-size: 12px; color: var(--text-muted);">Sesión activa: <strong id="sec-current-email" style="color: #60a5fa;">carlos@cartech.co</strong></span>
-            </div>
-          </div>
-
-          <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background: rgba(15, 23, 42, 0.5);">
-            <h4 style="font-size: 13.5px; color: #60a5fa; margin-bottom: 10px;">➕ Agregar Nuevo Usuario Autorizado</h4>
-            <form id="form-add-user" onsubmit="handleAddUser(event)" class="form-grid" style="align-items: end;">
-              <div class="form-group">
-                <label>Nombre Completo *</label>
-                <input type="text" id="new-user-name" placeholder="Ej: Tatiana / Asesor" required oninput="enforceLettersAndSpaces(this)" />
-              </div>
-              <div class="form-group">
-                <label>Correo Electrónico *</label>
-                <input type="email" id="new-user-email" placeholder="Ej: tatiana@cartech.co" required />
-              </div>
-              <div class="form-group">
-                <label>Rol</label>
-                <select id="new-user-role">
-                  <option value="Administrador">👑 Administrador</option>
-                  <option value="Socio">🤝 Socio</option>
-                  <option value="Asesor Comercial">💼 Asesor Comercial</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Contraseña (mín. 6 caracteres) *</label>
-                <input type="password" id="new-user-pass" placeholder="••••••••" minlength="6" required />
-              </div>
-              <div class="form-group">
-                <button type="submit" class="btn btn-primary" style="width: 100%;">➕ Crear Usuario</button>
-              </div>
-            </form>
-          </div>
-
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th>Correo de Acceso</th>
-                  <th>Rol</th>
-                  <th>Cambiar Contraseña / Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="config-users-tbody"></tbody>
-            </table>
-          </div>
+        <div class="card-panel" style="padding:18px;">
+          <h3 style="margin-bottom:8px;">Cuenta Activa</h3>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">Sesión: <strong id="sec-current-email" style="color:#60a5fa;">-</strong></p>
+          <form onsubmit="handleChangeOwnPassword(event)" class="form-grid">
+            <div class="form-group"><label>Nueva Contraseña</label><input type="password" id="cfg-new-password" placeholder="Mínimo 6 caracteres" required /></div>
+            <div class="form-group"><label>Confirmar Contraseña</label><input type="password" id="cfg-confirm-password" placeholder="Repetir contraseña" required /></div>
+            <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">Actualizar Contraseña</button></div>
+          </form>
         </div>
 
-        <!-- 2. DATOS DE LA EMPRESA + NUBE Y RESPALDO -->
-        <div class="kpi-grid">
-          <div class="card-panel" style="padding: 20px; margin-bottom: 0;">
-            <h3 style="margin-bottom: 10px; color: #60a5fa;">🚘 Datos Corporativos (Para PDFs y WhatsApp)</h3>
-            <form onsubmit="saveCompanySettings(event)" style="display: flex; flex-direction: column; gap: 10px;">
-              <div class="form-group">
-                <label>Nombre Comercial</label>
-                <input type="text" id="cfg-company-name" placeholder="Cartech Automóviles" required />
-              </div>
-              <div class="form-group">
-                <label>Responsable / Administrador (Firma en PDFs)</label>
-                <input type="text" id="cfg-company-owner" placeholder="Carlos Téllez" required />
-              </div>
-              <div class="form-grid">
-                <div class="form-group">
-                  <label>Ciudad</label>
-                  <input type="text" id="cfg-company-city" placeholder="Bogotá D.C." />
-                </div>
-                <div class="form-group">
-                  <label>Teléfono Corporativo</label>
-                  <input type="text" inputmode="numeric" id="cfg-company-phone" placeholder="3001234567" oninput="enforcePhoneDigits(this)" />
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Datos de Empresa</button>
-            </form>
-          </div>
-
-          <div class="card-panel" style="padding: 20px; margin-bottom: 0;">
-            <h3 style="margin-bottom: 10px; color: #34d399;">☁️ Nube, Entornos e Instalación App</h3>
-            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 12px;">
-              • <strong>Pruebas (Gratis):</strong> <a href="https://carlosteoro234.github.io/cartech-automoviles-web/" target="_blank" style="color: #fbbf24; font-weight: 700;">github.io/cartech-automoviles-web</a><br/>
-              • <strong>Producción:</strong> <a href="https://ornate-vacherin-b1aa01.netlify.app" target="_blank" style="color: #38bdf8; font-weight: 700;">ornate-vacherin-b1aa01.netlify.app</a><br/>
-              • Sincronización automática en tiempo real entre PC y celular (**POCO F8 Ultra**).
-            </p>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn btn-primary btn-sm" onclick="forceCloudSyncNow()">🔄 Sincronizar Ahora</button>
-              <button class="btn btn-outline btn-sm" id="btn-install-pwa-config" onclick="triggerInstallPWA()" style="display: none;">📲 Instalar App</button>
-              <button class="btn btn-danger-ghost btn-sm" onclick="clearDemoData()">🧹 Limpiar Base</button>
-            </div>
-          </div>
-
-          <div class="card-panel" style="padding: 20px; margin-bottom: 0;">
-            <h3 style="margin-bottom: 10px; color: #fbbf24;">📊 Copias de Seguridad y Excel (.xlsx)</h3>
-            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 14px;">
-              Descarga tu libro completo de Excel con 8 hojas (<em>Inventario, Peritajes, Prospectos, Directorio, Capital/Socios, Liquidez, Gastos Carros y Gastos Propios</em>) o guarda/restaura un respaldo JSON.
-            </p>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn btn-success btn-sm" onclick="exportToExcel()">📊 Exportar Excel (.xlsx)</button>
-              <button class="btn btn-outline btn-sm" onclick="exportBackupJSON()">⬇️ Respaldo (.json)</button>
-              <label class="btn btn-outline btn-sm" style="cursor: pointer;">
-                ⬆️ Restaurar (.json)
-                <input type="file" accept=".json" style="display: none;" onchange="importBackupJSON(event)" />
-              </label>
-            </div>
+        <div class="card-panel" style="padding:18px;">
+          <h3 style="margin-bottom:8px; color:#fbbf24;">Importador Temporal de Respaldo JSON Anterior (v21 → Supabase)</h3>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Sube aquí tu archivo <code>.json</code> exportado de la versión anterior para migrar tus cuentas, socios, contactos, carros y gastos automáticamente a Supabase.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <label class="btn btn-primary" style="cursor:pointer;">
+              Importar respaldo JSON anterior
+              <input type="file" accept=".json" style="display:none;" onchange="importLegacyJSONToSupabase(event)" />
+            </label>
+            <button class="btn btn-success" onclick="exportToExcel()">Exportar Todo a Excel (.xlsx)</button>
           </div>
         </div>
       </section>
-
     </main>
 
-    <!-- Botón Flotante Inteligente HOME (Exclusivo Móvil / Glassmorphism) -->
-    <button
-      type="button"
-      id="mobile-floating-home-btn"
-      class="mobile-floating-home-btn is-home-hidden"
-      onclick="goHome()"
-      aria-label="Volver al Inicio"
-    >
-      <svg class="floating-home-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>
-        <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-      </svg>
+    <!-- Botón Flotante Inteligente HOME (Móvil) -->
+    <button type="button" id="mobile-floating-home-btn" class="mobile-floating-home-btn is-home-hidden" onclick="goHome()" aria-label="Volver al Inicio">
+      <svg class="floating-home-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span>Inicio</span>
     </button>
   </div>
 
   <!-- =========================================================
-       MODAL 1: CREAR / EDITAR VEHÍCULO Y CAPITAL APORTADO
+       MODALES
        ========================================================= -->
+
+  <!-- MODAL RÁPIDO: CREAR CONTACTO AL VUELO -->
+  <div class="modal-backdrop" id="modal-quick-contact" style="z-index: 1200;">
+    <div class="modal-content" style="max-width: 460px;">
+      <div class="modal-header"><h3>+ Crear Contacto Rápido</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-quick-contact')">✕</button></div>
+      <form id="form-quick-contact" onsubmit="saveQuickContact(event)" class="modal-body">
+        <div class="form-group"><label>Nombre *</label><input type="text" id="qc-name" required placeholder="Nombre completo o empresa" /></div>
+        <div class="form-group"><label>Teléfono / WhatsApp</label><input type="text" inputmode="numeric" id="qc-phone" placeholder="310..." oninput="enforcePhoneDigits(this)" /></div>
+        <div class="form-group">
+          <label>Etiquetas</label>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <label style="font-size:12px;"><input type="checkbox" name="qc-tag" value="Cliente Final" style="width:auto;" /> Cliente Final</label>
+            <label style="font-size:12px;"><input type="checkbox" name="qc-tag" value="Comerciante" style="width:auto;" /> Comerciante</label>
+            <label style="font-size:12px;"><input type="checkbox" name="qc-tag" value="Taller" style="width:auto;" /> Taller</label>
+            <label style="font-size:12px;"><input type="checkbox" name="qc-tag" value="Inversionista" style="width:auto;" /> Inversionista</label>
+            <label style="font-size:12px;"><input type="checkbox" name="qc-tag" value="Socio de Negocio" style="width:auto;" /> Socio de Negocio</label>
+          </div>
+        </div>
+        <div class="form-group"><label>Notas</label><input type="text" id="qc-notes" placeholder="Opcional" /></div>
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-quick-contact')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar y Enlazar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL VEHÍCULO -->
   <div class="modal-backdrop" id="modal-vehicle">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="modal-vehicle-title">Registrar Vehículo en Inventario</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-vehicle')">✕</button>
-      </div>
+    <div class="modal-content" style="max-width: 820px;">
+      <div class="modal-header"><h3 id="modal-vehicle-title">Vehículo</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-vehicle')">✕</button></div>
       <form id="form-vehicle" onsubmit="saveVehicle(event)" class="modal-body">
         <input type="hidden" id="veh-id" />
+        <input type="hidden" id="veh-inspection-id" />
 
         <div class="form-grid">
           <div class="form-group">
-            <label>Condición *</label>
-            <select id="veh-condicion" required>
-              <option value="Usado">Usado</option>
-              <option value="Nuevo">Nuevo (0 km / Concesionario)</option>
+            <label>Estado *</label>
+            <select id="veh-estado" onchange="onVehicleStatusChangeInModal()">
+              <option value="EN_COMPRA">EN_COMPRA (Creación rápida)</option>
+              <option value="ALISTAMIENTO">ALISTAMIENTO (Comprado)</option>
+              <option value="PUBLICADO">PUBLICADO</option>
+              <option value="VENDIDO">VENDIDO</option>
+              <option value="ANULADO">ANULADO</option>
             </select>
           </div>
-          <div class="form-group">
-            <label>Estado Actual *</label>
-            <select id="veh-estado" required onchange="updateVehiclePartnerPreview()">
-              <option value="En Compra">🟣 En Compra</option>
-              <option value="Alistamiento">🟡 En Preparación / Alistamiento</option>
-              <option value="Publicado">🔵 Publicado (Disponible)</option>
-              <option value="Vendido">🏆 Vendido (Liquidar Ganancia)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Placa (Solo Alfanumérico) *</label>
-            <input type="text" id="veh-placa" placeholder="Ej: KLP-842" maxlength="10" required oninput="enforceAlphanumericPlate(this)" />
-          </div>
+          <div class="form-group"><label>Placa *</label><input type="text" id="veh-placa" required maxlength="10" oninput="enforceAlphanumericPlate(this)" placeholder="KLP-842" /></div>
+          <div class="form-group"><label>Marca</label><input type="text" id="veh-brand" placeholder="Mazda" /></div>
+          <div class="form-group"><label>Modelo / Línea *</label><input type="text" id="veh-model" required placeholder="CX-30 Grand Touring" /></div>
+          <div class="form-group"><label>Año</label><input type="number" id="veh-anio" placeholder="2023" /></div>
+          <div class="form-group"><label>Kilometraje *</label><input type="text" inputmode="numeric" id="veh-kilometraje" required oninput="formatCurrencyInput(this)" placeholder="32.000" /></div>
+          <div class="form-group"><label>Color</label><input type="text" id="veh-color" placeholder="Gris Machine" /></div>
         </div>
 
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Filtrar por Marca (Catálogo Colombia)</label>
-            <select id="veh-catalogo-marca" onchange="onCatalogBrandChange()">
-              <option value="TODAS">🔍 Todas las marcas</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Seleccionar Línea / Referencia Rápida</label>
-            <select id="veh-catalogo-linea" onchange="onCatalogModelSelect()">
-              <option value="">-- Elige una referencia o escribe abajo --</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-group" style="flex: 2;">
-            <label>Marca y Línea *</label>
-            <input type="text" id="veh-marca" list="colombia-vehicles-datalist" placeholder="Escribe ej: Mazda 2, Spark GT, Logan, Corolla Cross..." required autocomplete="off" />
-            <datalist id="colombia-vehicles-datalist"></datalist>
-          </div>
-          <div class="form-group">
-            <label>Modelo (Año - Solo Números) *</label>
-            <input type="text" inputmode="numeric" id="veh-anio" list="anios-comunes-datalist" placeholder="Ej: 2023" maxlength="4" required oninput="enforceOnlyDigits(this, 4)" />
-            <datalist id="anios-comunes-datalist">
-              <option value="2027"></option>
-              <option value="2026"></option>
-              <option value="2025"></option>
-              <option value="2024"></option>
-              <option value="2023"></option>
-              <option value="2022"></option>
-              <option value="2021"></option>
-              <option value="2020"></option>
-              <option value="2019"></option>
-              <option value="2018"></option>
-              <option value="2017"></option>
-              <option value="2016"></option>
-              <option value="2015"></option>
-            </datalist>
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Color del Vehículo (Solo Texto)</label>
-            <input type="text" id="veh-color" list="colores-comunes-datalist" placeholder="Ej: Blanco Perlado" oninput="enforceLettersAndSpaces(this)" />
-            <datalist id="colores-comunes-datalist">
-              <option value="Blanco Perlado"></option>
-              <option value="Blanco Nieve"></option>
-              <option value="Gris Platino"></option>
-              <option value="Gris Magnético"></option>
-              <option value="Plata"></option>
-              <option value="Negro Metalizado"></option>
-              <option value="Rojo Diamante"></option>
-              <option value="Azul"></option>
-            </datalist>
-          </div>
-          <div class="form-group">
-            <label>Kilometraje (km - Solo Números con puntos)</label>
-            <input type="text" inputmode="numeric" id="veh-kilometraje" placeholder="Ej: 32.500" oninput="formatCurrencyInput(this)" />
-          </div>
-        </div>
-
+        <!-- Checklist Liviano: SOAT, Tecno, Seguro, Prenda -->
         <div class="section-divider">
-          <h4>👤 Propietario y Documentación (SOAT y Tecnomecánica)</h4>
+          <h4>Checklist Documental y Prenda</h4>
           <div class="form-grid">
-            <div class="form-group">
-              <label>Nombre del Propietario (Solo Letras) *</label>
-              <input type="text" id="veh-propietario" placeholder="Nombre en tarjeta de propiedad" required oninput="enforceLettersAndSpaces(this)" />
+            <div class="form-group"><label>Fecha SOAT *</label><input type="date" id="veh-soat" required /></div>
+            <div class="form-group"><label>Fecha Tecno *</label><input type="date" id="veh-tecno" required /></div>
+            <div class="form-group" style="justify-content:center;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="veh-is-insured" onchange="onVehicleInsuredCheckboxChange()" style="width:auto;" /> ¿Está Asegurado?</label>
             </div>
-            <div class="form-group">
-              <label>Teléfono Propietario (Solo Números)</label>
-              <input type="text" inputmode="numeric" id="veh-prop-contacto" placeholder="Ej: 3001234567" maxlength="15" oninput="enforcePhoneDigits(this)" />
+            <div class="form-group" id="group-veh-insurance-date" style="display:none;"><label>Vencimiento Seguro</label><input type="date" id="veh-insurance-date" /></div>
+          </div>
+          <div class="form-grid" style="margin-top:8px;">
+            <div class="form-group" style="justify-content:center;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#fca5a5; font-weight:700;"><input type="checkbox" id="veh-has-lien" onchange="onVehicleLienCheckboxChange()" style="width:auto;" /> ⚠️ ¿Tiene Prenda?</label>
             </div>
-            <div class="form-group">
-              <label>Vencimiento SOAT</label>
-              <input type="date" id="veh-soat" />
-            </div>
-            <div class="form-group">
-              <label>Vencimiento Tecnomecánica</label>
-              <input type="date" id="veh-tecno" />
-            </div>
+            <div class="form-group" id="group-veh-lien-entity" style="display:none; flex:2;"><label>Entidad de la Prenda (Banco / Financiera)</label><input type="text" id="veh-lien-entity" placeholder="Ej: Bancolombia, Finandina, Santander..." /></div>
           </div>
         </div>
 
+        <!-- Vendedor (cualquier contacto + crear rápido) -->
         <div class="section-divider">
-          <h4>💵 Valores de Compra y Venta (Formato es-CO con puntos de mil)</h4>
+          <h4>Contacto Vendedor *</h4>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" placeholder="Buscar vendedor..." style="max-width:190px;" oninput="filterContactSelect(this, 'veh-seller-contact-id', '-- Seleccionar vendedor * --')" />
+            <select id="veh-seller-contact-id" required style="flex:1;"></select>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openQuickContactModal('veh-seller-contact-id', 'Cliente Final')">+ Crear rápido</button>
+          </div>
+        </div>
+
+        <!-- Sección Financiera (exigida a partir de ALISTAMIENTO) -->
+        <div class="section-divider" id="veh-capital-section" style="display:none;">
+          <h4>Capital de Compra y Participación de Socios</h4>
           <div class="form-grid">
-            <div class="form-group">
-              <label>Precio de Compra ($) *</label>
-              <input type="text" inputmode="numeric" id="veh-precio-compra" placeholder="Ej: 78.000.000" required oninput="formatCurrencyInput(this); onVehiclePriceOrModeInput()" />
+            <div class="form-group"><label>Precio Compra ($) *</label><input type="text" inputmode="numeric" id="veh-precio-compra" oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group"><label>Capital Propio Carlos ($)</label><input type="text" inputmode="numeric" id="veh-capital-carlos" oninput="formatCurrencyInput(this); recalcProportionalFundingPcts()" /></div>
+            <div class="form-group"><label>Cuenta Origen Carlos (Opcional)</label><select id="veh-purchase-location-id"></select></div>
+            <div class="form-group"><label>Precio Publicado ($)</label><input type="text" inputmode="numeric" id="veh-precio-publicado" oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group"><label>Precio Venta Final ($)</label><input type="text" inputmode="numeric" id="veh-precio-venta" oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group" id="group-veh-sale-location" style="display:none;"><label>¿Mover dinero de venta a una de tus cuentas?</label><select id="veh-sale-location-id"></select></div>
+            <div class="form-group"><label>Fecha Compra</label><input type="date" id="veh-fecha-compra" /></div>
+            <div class="form-group"><label>Fecha Venta</label><input type="date" id="veh-fecha-venta" /></div>
+          </div>
+
+          <div style="margin-top:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:12.5px; color:#fcd34d;">Socios Participantes (Inversionistas / Negocio)</strong>
+              <button type="button" class="btn btn-primary btn-sm" onclick="addVehicleFundingRow()">+ Agregar Socio</button>
             </div>
-            <div class="form-group">
-              <label>Precio Publicado / Lista ($)</label>
-              <input type="text" inputmode="numeric" id="veh-precio-publicado" placeholder="Ej: 89.990.000" oninput="formatCurrencyInput(this); updateVehiclePartnerPreview()" />
-            </div>
-            <div class="form-group">
-              <label>Precio Final de Venta ($)</label>
-              <input type="text" inputmode="numeric" id="veh-precio-venta" placeholder="Ej: 88.000.000" oninput="formatCurrencyInput(this); updateVehiclePartnerPreview()" />
-            </div>
-            <div class="form-group">
-              <label>Fecha de Ingreso / Compra</label>
-              <input type="date" id="veh-fecha-compra" required />
-            </div>
-            <div class="form-group">
-              <label>Fecha de Venta (Al cerrar)</label>
-              <input type="date" id="veh-fecha-venta" />
-            </div>
+            <div id="veh-partner-funding-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
           </div>
         </div>
 
-        <div class="section-divider">
-          <h4>🤝 Participación de Socios y Fuentes de Capital para la Compra</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Modalidad de Sociedad en este Carro</label>
-              <select id="veh-modalidad-socio" onchange="handlePartnerModeChange()">
-                <option value="PROPIO">100% Propio Carlos (Sin socios externos)</option>
-                <option value="INVERSIONISTA">Con Socio Inversionista (100% Socio o Compartido)</option>
-                <option value="MIXTO_INVERSIONISTAS">Financiación Compartida (Varios Inversionistas / Mixta)</option>
-                <option value="NEGOCIO">Con Socios del Mismo Negocio (Dividido entre 2, 3 o más)</option>
-                <option value="COMBINADO">Inversionista (50%) + Socios de Negocio (50% restante)</option>
-              </select>
-            </div>
-
-            <div class="form-group" id="group-select-inversionista" style="display: none;">
-              <label>Socio Inversionista Principal</label>
-              <select id="veh-socio-inversionista" onchange="syncPrimaryInvestorRow(); updateVehiclePartnerPreview()"></select>
-            </div>
-
-            <div class="form-group" id="group-cantidad-negocio" style="display: none;">
-              <label>¿Entre cuántos del negocio se divide? (Incluyéndote)</label>
-              <select id="veh-num-socios-negocio" onchange="onVehiclePriceOrModeInput()">
-                <option value="2">Entre 2 socios de negocio (50% c/u)</option>
-                <option value="3">Entre 3 socios de negocio (33.33% c/u)</option>
-                <option value="4">Entre 4 socios de negocio (25% c/u)</option>
-              </select>
-            </div>
+        <!-- Comprador (visible al marcar VENDIDO) -->
+        <div class="section-divider" id="veh-buyer-section" style="display:none;">
+          <h4>Contacto Comprador</h4>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" placeholder="Buscar comprador..." style="max-width:190px;" oninput="filterContactSelect(this, 'veh-buyer-contact-id', '-- Seleccionar comprador --')" />
+            <select id="veh-buyer-contact-id" style="flex:1;"></select>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openQuickContactModal('veh-buyer-contact-id', 'Cliente Final')">+ Crear rápido</button>
           </div>
-
-          <div class="form-group" id="group-checkboxes-negocio" style="display: none; margin-top: 10px;">
-            <label>Selecciona el/los Socio(s) de Negocio que participan contigo:</label>
-            <div id="veh-socios-negocio-list" style="display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0;"></div>
-          </div>
-
-          <!-- Fuentes de Capital para la Compra (Carlos + 1 o varios Socios) -->
-          <div style="margin-top: 10px; background: rgba(15, 23, 42, 0.55); padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px;">
-            <div class="form-grid">
-              <div class="form-group">
-                <label>👑 Capital de Compra Aportado por Carlos ($)</label>
-                <input type="text" inputmode="numeric" id="veh-capital-carlos" placeholder="Ej: 0 o 10.000.000" oninput="formatCurrencyInput(this); onManualCarlosCapitalInput()" />
-                <span class="input-hint">Puede ser $0 si el carro es 100% financiado por socio(s)</span>
-              </div>
-              <div class="form-group">
-                <label>🤝 Total Aportado por Socio(s) en Compra ($)</label>
-                <input type="text" inputmode="numeric" id="veh-capital-socios" placeholder="0" readonly style="opacity: 0.85;" />
-                <span class="input-hint" id="veh-funding-balance-hint">Suma de aportes de socios asignados</span>
-              </div>
-              <div class="form-group" id="group-veh-money-location">
-                <label>¿Descontar Capital de Carlos de Dinero Libre?</label>
-                <select id="veh-money-location-id">
-                  <option value="">-- No descontar / Ya descontado antes --</option>
-                </select>
-                <span class="input-hint">Opcional: solo aplica si Carlos aportó más de $0</span>
-              </div>
-            </div>
-
-            <!-- Lista dinámica de Socios Aportantes (Financiación 100% socio o compartida) -->
-            <div id="veh-partner-funding-container" style="display: none; border-top: 1px solid var(--border-color); padding-top: 10px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-                <span style="font-size: 12.5px; font-weight: 700; color: #fcd34d;">💼 Desglose de Aportes por Socio (se descuenta de su Capital Disponible)</span>
-                <div style="display: flex; gap: 6px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="autoCompleteRemainingFunding()">⚖️ Completar restante</button>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="addVehicleFundingRow()">➕ Agregar Socio</button>
-                </div>
-              </div>
-              <div id="veh-partner-funding-rows" style="display: flex; flex-direction: column; gap: 8px;"></div>
-            </div>
-          </div>
-
-          <div class="split-preview-box" id="veh-partner-preview" style="margin-top: 10px;"></div>
         </div>
 
-        <div class="modal-footer" style="padding: 14px 0 0; border-top: 1px solid var(--border-color);">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-vehicle')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Vehículo en la Nube</button>
-        </div>
+        <div class="modal-footer" style="padding:12px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-vehicle')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar Vehículo</button></div>
       </form>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 2: HOJA DE PERITAJE TÉCNICO (EDITABLE EN PROSPECTOS / SOLO LECTURA EN INVENTARIO)
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-peritaje">
-    <div class="modal-content" style="max-width: 980px;">
-      <div class="modal-header">
-        <div>
-          <h3 id="modal-peritaje-title">📋 Hoja de Peritaje Técnico — Cartech Automóviles</h3>
-          <span id="modal-peritaje-subtitle" style="font-size: 13px; color: var(--text-muted);"></span>
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <button type="button" class="btn btn-success btn-sm" onclick="saveAndPrintPeritajeFromModal()" id="btn-peritaje-top-print">🖨️ Imprimir / PDF Peritaje</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje')">✕</button>
-        </div>
-      </div>
-      <form id="form-peritaje" onsubmit="saveVehiclePeritaje(event)" class="modal-body">
-        <input type="hidden" id="per-veh-id" />
-        <input type="hidden" id="per-source-type" value="PROSPECT" />
-
-        <!-- Aviso discreto de Solo Lectura cuando pertenece al Inventario -->
-        <div id="peritaje-readonly-banner" style="display: none; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 700;">
-          🔒 Solo lectura - Registro histórico (Este vehículo ya está en Inventario; el peritaje solo se puede visualizar o exportar a PDF).
-        </div>
-
-        <!-- 1. Prueba de Ruta (Obligatoria) y 2. Tipo de Tapicería -->
-        <div class="form-grid" style="background: rgba(15, 23, 42, 0.7); padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-          <div class="form-group">
-            <label>🛣️ ¿Se realizó prueba de ruta? (Obligatorio) *</label>
-            <input type="hidden" id="per-prueba-ruta" value="SI" />
-            <div class="ruta-toggle-group" id="per-prueba-ruta-toggle">
-              <button type="button" class="ruta-toggle-btn active-si" id="btn-ruta-si" onclick="setPruebaRutaToggle('SI')">
-                ✅ Sí
-              </button>
-              <button type="button" class="ruta-toggle-btn" id="btn-ruta-no" onclick="setPruebaRutaToggle('NO')">
-                ⛔ No
-              </button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>💺 Tipo de Tapicería del Vehículo *</label>
-            <select id="per-tipo-tapiceria" required>
-              <option value="Cuero">Cuero</option>
-              <option value="Tela">Tela</option>
-              <option value="Mixta (Cuero/Tela)">Mixta (Cuero/Tela)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>📅 Fecha del Peritaje *</label>
-            <input type="date" id="per-fecha" required />
-          </div>
-        </div>
-
-        <!-- Banner Superior: Puntaje General Ponderado y Barras por Categoría en Vivo -->
-        <div class="peritaje-score-banner" id="peritaje-live-score-banner"></div>
-        <div class="peritaje-cat-bars" id="peritaje-live-cat-bars"></div>
-
-        <!-- Contenedor compacto por ZONAS de Peritaje + Llantas de 10% en 10% + Costo daño ($) manual opcional -->
-        <div class="peritaje-zones-grid" id="peritaje-detailed-sections-container"></div>
-
-        <!-- Resumen de Total Costo de Daños / Alistamiento (Suma automática solo de lo digitado manualmente) -->
-        <div class="section-divider">
-          <h4>📄 Documentación, Total Costo de Daños (Manual) y Conclusión</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Estado Documental, SOAT y RUNT *</label>
-              <select id="per-docs-estado" required>
-                <option value="Al día / Listo para traspaso">🟢 Al día / Listo para traspaso</option>
-                <option value="Pendiente SOAT / Tecno / Impuesto">🟡 Pendiente SOAT / Tecno / Impuesto</option>
-                <option value="Con Prenda / Limitación / Comparendos">🔴 Con Prenda / Limitación / Comparendos</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Detalle Documentación (Improntas, prenda, impuestos)</label>
-              <input type="text" id="per-docs-notas" placeholder="Ej: Libre de prenda, sin comparendos, improntas listas" />
-            </div>
-            <div class="form-group">
-              <label>Veredicto / Calificación Final *</label>
-              <select id="per-veredicto" required>
-                <option value="Excelente">🟢 Excelente (Óptimo 90% - 100%)</option>
-                <option value="Bueno">🔵 Bueno / Aceptable (75% - 89%)</option>
-                <option value="Regular">🟡 Regular (Aceptable 60% - 74%)</option>
-                <option value="Para reparar">🔴 Para reparar / Deficiente (&lt; 60%)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-grid" style="margin-top: 10px;">
-            <div class="form-group">
-              <label>Total Costo de Daños / Alistamiento ($)</label>
-              <input type="text" inputmode="numeric" id="per-costo-estimado" placeholder="$ 0" readonly style="font-weight: 800; color: #fcd34d; background: rgba(15, 23, 42, 0.9);" />
-              <span class="input-hint">Suma automática de los campos opcionales "Costo daño ($)" que hayas digitado arriba ($ 0 si se dejan en blanco)</span>
-            </div>
-            <div class="form-group" style="flex: 2;">
-              <label>Observaciones Generales y Conclusión Técnica del Perito</label>
-              <input type="text" id="per-observaciones" placeholder="Ej: Vehículo asegurable al 100%, estructura original, detalles estéticos leves." />
-            </div>
-          </div>
-        </div>
-
-        <!-- 4. Cláusula Legal Predeterminada Fija -->
-        <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); border-left: 3px solid #60a5fa; border-radius: 6px; padding: 10px 12px; font-size: 11.5px; color: #cbd5e1; line-height: 1.45;">
-          <strong>Cláusula Legal:</strong> Nota: La presente inspección refleja únicamente el estado del vehículo a la fecha de su realización; no se contemplan ni garantizan fallas futuras.
-        </div>
-
-        <div class="modal-footer" style="padding: 14px 0 0; border-top: 1px solid var(--border-color); flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-peritaje')">Cerrar</button>
-          <button type="button" class="btn btn-success" onclick="saveAndPrintPeritajeFromModal()" id="btn-peritaje-bottom-print">🖨️ Imprimir / PDF Peritaje</button>
-          <button type="submit" class="btn btn-primary" id="btn-peritaje-save">💾 Guardar Hoja de Peritaje</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       MODAL 3: CREAR / EDITAR PROSPECTO (VENTA O COMPRA)
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-prospect">
-    <div class="modal-content" style="max-width: 700px;">
-      <div class="modal-header">
-        <h3 id="modal-prospect-title">👥 Registrar Prospecto</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-prospect')">✕</button>
-      </div>
-      <form id="form-prospect" onsubmit="saveProspect(event)" class="modal-body">
-        <input type="hidden" id="prosp-id" />
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Categoría del Prospecto *</label>
-            <select id="prosp-tipo" required onchange="onProspectTypeModalChange()">
-              <option value="VENTA">🏷️ Prospecto de Venta (Cliente buscando comprar carro)</option>
-              <option value="COMPRA">🚗 Prospecto de Compra (Dueño vendiendo su carro para inventario)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Estado del Prospecto *</label>
-            <select id="prosp-estado" required>
-              <option value="Nuevo">🔵 Nuevo (Primer contacto)</option>
-              <option value="En negociación">🟡 En negociación (Oferta / Peritaje)</option>
-              <option value="Cerrado">🟢 Cerrado (Negocio concretado)</option>
-              <option value="Frío">⚪ Frío (En pausa / Seguimiento futuro)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Nombre del Cliente / Dueño (Solo Letras) *</label>
-            <input type="text" id="prosp-nombre" placeholder="Ej: Mauricio Cárdenas" required oninput="enforceLettersAndSpaces(this)" />
-          </div>
-          <div class="form-group">
-            <label>Teléfono / WhatsApp (Solo Números) *</label>
-            <input type="text" inputmode="numeric" id="prosp-telefono" placeholder="Ej: 3104567890" maxlength="15" required oninput="enforcePhoneDigits(this)" />
-          </div>
-        </div>
-
-        <!-- SECCIÓN EXCLUSIVA: PROSPECTO DE VENTA -->
-        <div id="prosp-fields-venta" style="display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-          <h4 style="font-size: 14px; color: #60a5fa;">🏷️ Datos de Venta (Interés en Nuestro Inventario)</h4>
-          <div class="form-group">
-            <label>Presupuesto del Cliente ($ - Solo Números)</label>
-            <input type="text" inputmode="numeric" id="prosp-presupuesto" placeholder="Ej: 85.000.000" oninput="formatCurrencyInput(this)" />
-          </div>
-
-          <div class="form-group">
-            <label>Vehículo(s) de su Interés (Vinculados al Listado Maestro)</label>
-            <div id="prosp-vehiculos-checklist" style="max-height: 150px; overflow-y: auto; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px; display: flex; flex-direction: column; gap: 6px;"></div>
-          </div>
-
-          <div class="form-group">
-            <label>Otro Vehículo Buscado / Pedido Especial (Opcional)</label>
-            <input type="text" id="prosp-vehiculo-extra" list="colombia-vehicles-datalist" placeholder="Ej: Busca Mazda CX-30 2022 blanca o retoma" />
-          </div>
-        </div>
-
-        <!-- SECCIÓN EXCLUSIVA: PROSPECTO DE COMPRA (CAPTACIÓN DUEÑO) -->
-        <div id="prosp-fields-compra" style="display: none; flex-direction: column; gap: 14px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-          <h4 style="font-size: 14px; color: #34d399;">🚗 Datos del Vehículo Ofrecido (Captación para Inventario)</h4>
-          <div class="form-grid">
-            <div class="form-group" style="flex: 2;">
-              <label>Vehículo Ofrecido (Marca, Línea y Modelo) *</label>
-              <input type="text" id="prosp-compra-vehiculo" list="colombia-vehicles-datalist" placeholder="Ej: Mazda 2 Grand Touring 2022" />
-            </div>
-            <div class="form-group">
-              <label>Placa (Alfanumérico)</label>
-              <input type="text" id="prosp-compra-placa" placeholder="Ej: KLP-123" maxlength="10" oninput="enforceAlphanumericPlate(this)" />
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Kilometraje (km - Con puntos)</label>
-              <input type="text" inputmode="numeric" id="prosp-compra-km" placeholder="Ej: 42.000" oninput="formatCurrencyInput(this)" />
-            </div>
-            <div class="form-group">
-              <label>Precio Pretendido por Dueño ($)</label>
-              <input type="text" inputmode="numeric" id="prosp-compra-pretendido" placeholder="Ej: 68.000.000" oninput="formatCurrencyInput(this)" />
-            </div>
-            <div class="form-group">
-              <label>Nuestra Oferta Firme Cartech ($)</label>
-              <input type="text" inputmode="numeric" id="prosp-compra-oferta" placeholder="Ej: 61.500.000" oninput="formatCurrencyInput(this)" />
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Notas de Seguimiento / Negociación *</label>
-          <textarea id="prosp-notas" rows="3" placeholder="Ej: Viene el sábado a peritaje, único dueño, papeles al día..." required></textarea>
-        </div>
-
-        <div class="modal-footer" style="padding: 12px 0 0;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-prospect')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Prospecto en la Nube</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       MODAL 4: GASTOS DEL VEHÍCULO (CON DESCUENTO AUTOMÁTICO DE DINERO LIBRE)
-       ========================================================= -->
+  <!-- MODAL GASTOS DE VEHÍCULO -->
   <div class="modal-backdrop" id="modal-veh-expenses">
-    <div class="modal-content" style="max-width: 880px;">
-      <div class="modal-header">
-        <div>
-          <h3 id="modal-veh-exp-title">Gastos de Alistamiento, Comisiones y Liquidación</h3>
-          <span id="modal-veh-exp-subtitle" style="font-size: 13px; color: var(--text-muted);"></span>
-        </div>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-veh-expenses')">✕</button>
-      </div>
+    <div class="modal-content" style="max-width: 780px;">
+      <div class="modal-header"><h3 id="modal-veh-exp-title">Gastos y Liquidación</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-veh-expenses')">✕</button></div>
       <div class="modal-body">
         <input type="hidden" id="exp-veh-id" />
-
-        <div class="kpi-grid" id="veh-exp-summary-kpis" style="margin-bottom: 8px;"></div>
-
-        <form id="form-veh-expense" onsubmit="addVehicleExpense(event)" style="background: rgba(15, 23, 42, 0.65); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-          <h4 style="font-size: 13.5px; color: #60a5fa; margin-bottom: 10px;">➕ Agregar Gasto a este Vehículo (Alistamiento, Traspaso o Comisión)</h4>
+        <div class="kpi-grid" id="veh-exp-summary-kpis"></div>
+        <form onsubmit="addVehicleExpense(event)" style="background:rgba(15,23,42,0.65); padding:12px; border-radius:8px; border:1px solid var(--border-color);">
           <div class="form-grid">
-            <div class="form-group">
-              <label>Tipo de Gasto *</label>
-              <select id="vexp-tipo" required>
-                <option value="Alistamiento">🔧 Alistamiento / Mantenimiento / Traspaso</option>
-                <option value="Comisión">🤝 Comisión (Compra, Venta, Referido)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Concepto / Detalle *</label>
-              <input type="text" id="vexp-concepto" placeholder="Ej: Cambio de aceite, Pintura bomper, Traspaso..." required />
-            </div>
-            <div class="form-group">
-              <label>Valor ($ - Solo Números) *</label>
-              <input type="text" inputmode="numeric" id="vexp-valor" placeholder="Ej: 1.500.000" required oninput="formatCurrencyInput(this)" />
-            </div>
+            <div class="form-group"><label>Concepto *</label><input type="text" id="vexp-concepto" required placeholder="Latonería, aceite, traspaso..." /></div>
+            <div class="form-group"><label>Valor ($) *</label><input type="text" inputmode="numeric" id="vexp-valor" required oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group"><label>¿De dónde sale el dinero? *</label><select id="vexp-pagado-por" onchange="onVehicleExpenseSourceChange()"></select></div>
+            <div class="form-group" id="group-vexp-money-location"><label>Cuenta de Carlos</label><select id="vexp-money-location"></select></div>
+            <div class="form-group"><label>Fecha</label><input type="date" id="vexp-fecha" required /></div>
           </div>
-          <div class="form-grid" style="margin-top: 10px;">
-            <div class="form-group">
-              <label>¿De dónde sale este dinero? *</label>
-              <select id="vexp-pagado-por" required onchange="onVehicleExpenseSourceChange()"></select>
-            </div>
-            <div class="form-group" id="group-vexp-money-location">
-              <label>Cuenta o Efectivo de Carlos *</label>
-              <select id="vexp-money-location" required></select>
-            </div>
-            <div class="form-group">
-              <label>Fecha</label>
-              <input type="date" id="vexp-fecha" required />
-            </div>
-          </div>
-          <div id="vexp-source-hint" style="font-size: 11.5px; color: #93c5fd; margin-top: 6px;"></div>
-          <div style="display: flex; justify-content: flex-end; margin-top: 12px;">
-            <button type="submit" class="btn btn-primary btn-sm">➕ Añadir Gasto</button>
-          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">+ Añadir Gasto</button></div>
         </form>
-
-        <div class="table-responsive">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Categoría</th>
-                <th>Concepto</th>
-                <th>Origen Dinero / Aportante</th>
-                <th>Valor ($)</th>
-                <th>Quitar</th>
-              </tr>
-            </thead>
-            <tbody id="veh-expenses-list-tbody"></tbody>
-          </table>
-        </div>
-
+        <div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Origen</th><th>Valor</th><th>✕</th></tr></thead><tbody id="veh-expenses-list-tbody"></tbody></table></div>
         <div class="split-preview-box" id="veh-exp-final-settlement"></div>
       </div>
-      <div class="modal-footer" style="flex-wrap: wrap;">
-        <button class="btn btn-primary" onclick="printSettlementFromExpenseModal()">📄 Imprimir / PDF Liquidación a Socios</button>
-        <button class="btn btn-success" id="btn-quick-mark-sold" onclick="quickMarkAsSold()">✅ Marcar como Vendido / Actualizar Precio Venta</button>
-        <button class="btn btn-outline" onclick="closeModal('modal-veh-expenses')">Cerrar</button>
-      </div>
+      <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-veh-expenses')">Cerrar</button></div>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 5: AGREGAR / EDITAR SOCIO
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-partner">
-    <div class="modal-content" style="max-width: 540px;">
-      <div class="modal-header">
-        <h3 id="modal-partner-title">Agregar Socio a la Base de Datos</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-partner')">✕</button>
-      </div>
-      <form id="form-partner" onsubmit="savePartner(event)" class="modal-body">
-        <input type="hidden" id="part-id" />
-        <div class="form-group">
-          <label>Nombre Completo del Socio (Solo Letras) *</label>
-          <input type="text" id="part-nombre" placeholder="Ej: Taty, Henry, Daniel, William, Jimmy..." required oninput="enforceLettersAndSpaces(this)" />
+  <!-- MODAL PERITAJE -->
+  <div class="modal-backdrop" id="modal-peritaje">
+    <div class="modal-content" style="max-width: 900px;">
+      <div class="modal-header"><h3>Hoja de Peritaje Técnico</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje')">✕</button></div>
+      <form id="form-peritaje" onsubmit="saveVehiclePeritaje(event)" class="modal-body">
+        <input type="hidden" id="per-id" />
+        <input type="hidden" id="per-prospect-link-id" />
+        <div id="peritaje-readonly-banner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fcd34d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">Solo lectura — Registro histórico vinculado al Inventario.</div>
+        <div id="per-duplicate-plate-alert" style="display:none; align-items:center; justify-content:space-between; gap:10px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:8px 12px; border-radius:8px; font-size:12.5px;"></div>
+
+        <div class="form-grid">
+          <div class="form-group"><label>Placa *</label><input type="text" id="per-plate" required maxlength="10" oninput="enforceAlphanumericPlate(this); checkDuplicatePlateInPeritajeModal()" placeholder="KLP-842" /></div>
+          <div class="form-group"><label>Vehículo / Modelo *</label><input type="text" id="per-model" required placeholder="Mazda 2 2022" /></div>
+          <div class="form-group"><label>Kilometraje</label><input type="text" inputmode="numeric" id="per-mileage" oninput="formatCurrencyInput(this)" placeholder="45.000" /></div>
+          <div class="form-group"><label>Fecha</label><input type="date" id="per-fecha" required /></div>
         </div>
-        <div class="form-group">
-          <label>Tipo de Socio *</label>
-          <select id="part-tipo" required onchange="onPartnerModalTypeChange()">
-            <option value="Inversionista">💼 Socio Inversionista (Con Capital Base Global)</option>
-            <option value="Negocio">🤝 Socio de Negocio (Mismo negocio: divide entre 2, 3 o según cantidad)</option>
-          </select>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" placeholder="Buscar contacto..." style="max-width:180px;" oninput="filterContactSelect(this, 'per-contact-id', '-- Contacto opcional --')" />
+          <select id="per-contact-id" style="flex:1;"></select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openQuickContactModal('per-contact-id', 'Cliente Final')">+ Crear rápido</button>
         </div>
-        <div class="form-group" id="group-part-capital-base">
-          <label>Capital Base Total del Socio Inversionista ($) *</label>
-          <input type="text" inputmode="numeric" id="part-capital-base" placeholder="Ej: 40.000.000" oninput="formatCurrencyInput(this)" />
-          <span class="input-hint">Fondo global del socio. Permanece intacto salvo aumentos o retiros manuales.</span>
-        </div>
+
         <div class="form-grid">
           <div class="form-group">
-            <label>Teléfono / WhatsApp (Solo Números)</label>
-            <input type="text" inputmode="numeric" id="part-telefono" placeholder="Ej: 3105558899" maxlength="15" oninput="enforcePhoneDigits(this)" />
+            <label>¿Se realizó prueba de ruta? *</label>
+            <input type="hidden" id="per-prueba-ruta" value="SI" />
+            <div class="ruta-toggle-group">
+              <button type="button" class="ruta-toggle-btn active-si" id="btn-ruta-si" onclick="setPruebaRutaToggle('SI')">Sí</button>
+              <button type="button" class="ruta-toggle-btn" id="btn-ruta-no" onclick="setPruebaRutaToggle('NO')">No</button>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Documento / Cédula (Solo Números con puntos)</label>
-            <input type="text" inputmode="numeric" id="part-documento" placeholder="Ej: 79.456.123" oninput="formatCurrencyInput(this)" />
-          </div>
+          <div class="form-group"><label>Tapicería</label><select id="per-tipo-tapiceria"><option value="Tela">Tela</option><option value="Cuero">Cuero</option><option value="Mixta (Cuero/Tela)">Mixta (Cuero/Tela)</option></select></div>
+          <div class="form-group"><label>Veredicto</label><select id="per-veredicto"><option value="Excelente">Excelente</option><option value="Bueno">Bueno</option><option value="Regular">Regular</option><option value="Para reparar">Para reparar</option></select></div>
         </div>
-        <div class="form-group">
-          <label>Notas / Acuerdos</label>
-          <input type="text" id="part-notas" placeholder="Ej: Inversionista 50/50 o socio de negocio conjunto" />
-        </div>
-        <div class="modal-footer" style="padding: 12px 0 0;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-partner')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Socio</button>
-        </div>
+
+        <div class="peritaje-score-banner" id="peritaje-live-score-banner"></div>
+        <div class="peritaje-zones-grid" id="peritaje-detailed-sections-container"></div>
+        <div class="form-group"><label>Observaciones</label><textarea id="per-observaciones" rows="2"></textarea></div>
+        <div style="font-size:11px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:8px;">Nota: La presente inspección refleja únicamente el estado del vehículo a la fecha de su realización; no se contemplan ni garantizan fallas futuras.</div>
+
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-peritaje')">Cerrar</button><button type="submit" id="btn-peritaje-save" class="btn btn-primary">Guardar Peritaje</button></div>
       </form>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 9: AUMENTOS O RETIROS DE CAPITAL BASE (SOCIO INVERSIONISTA)
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-partner-capital-mov">
+  <!-- MODAL PROSPECTO -->
+  <div class="modal-backdrop" id="modal-prospect">
     <div class="modal-content" style="max-width: 600px;">
-      <div class="modal-header">
-        <div>
-          <h3 id="modal-pcap-title">💰 Aumentos / Retiros de Capital Base</h3>
-          <span id="modal-pcap-subtitle" style="font-size: 12.5px; color: var(--text-muted);"></span>
+      <div class="modal-header"><h3 id="modal-prospect-title">Prospecto</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-prospect')">✕</button></div>
+      <form id="form-prospect" onsubmit="saveProspect(event)" class="modal-body">
+        <input type="hidden" id="prosp-id" />
+        <div class="form-grid">
+          <div class="form-group"><label>Tipo *</label><select id="prosp-tipo"><option value="COMPRA">COMPRA</option><option value="VENTA">VENTA</option></select></div>
+          <div class="form-group"><label>Estado *</label><select id="prosp-estado"><option value="SEGUIMIENTO">SEGUIMIENTO</option><option value="NEGOCIACION">NEGOCIACION</option><option value="CERRADO">CERRADO</option><option value="DESCARTADO">DESCARTADO</option></select></div>
         </div>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-partner-capital-mov')">✕</button>
-      </div>
+        <div class="form-group">
+          <label>Contacto *</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" placeholder="Buscar contacto..." style="max-width:170px;" oninput="filterContactSelect(this, 'prosp-contact-id', '-- Seleccionar contacto --')" />
+            <select id="prosp-contact-id" required style="flex:1;"></select>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openQuickContactModal('prosp-contact-id', 'Cliente Final')">+ Crear rápido</button>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group"><label>Placa</label><input type="text" id="prosp-plate" maxlength="10" oninput="enforceAlphanumericPlate(this); checkProspectPlateHistory()" placeholder="KLP-842" /></div>
+          <div class="form-group" style="flex:2;"><label>Vehículo *</label><input type="text" id="prosp-vehicle-info" required placeholder="Ej: Mazda 3 Touring 2021" /></div>
+        </div>
+        <div id="prosp-plate-alert" style="display:none; align-items:center; justify-content:space-between; gap:8px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fde68a; padding:8px 12px; border-radius:8px; font-size:12px;"></div>
+        <div class="form-group"><label>Notas Comerciales</label><textarea id="prosp-notes" rows="3" placeholder="Precio pedido, oferta, seguimiento..."></textarea></div>
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-prospect')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar Prospecto</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CONTACTO DIRECTORIO -->
+  <div class="modal-backdrop" id="modal-directory-profile">
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header"><h3 id="modal-dir-title">Contacto</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-directory-profile')">✕</button></div>
+      <form id="form-directory-profile" onsubmit="saveDirectoryProfile(event)" class="modal-body">
+        <input type="hidden" id="dir-id" />
+        <div class="form-grid">
+          <div class="form-group"><label>Nombre *</label><input type="text" id="dir-nombre" required /></div>
+          <div class="form-group"><label>Teléfono</label><input type="text" inputmode="numeric" id="dir-telefono" oninput="enforcePhoneDigits(this)" /></div>
+          <div class="form-group"><label>Correo</label><input type="email" id="dir-correo" /></div>
+          <div class="form-group"><label>Cédula / NIT</label><input type="text" id="dir-documento" /></div>
+        </div>
+        <div class="form-group">
+          <label>Etiquetas Múltiples</label>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; padding:6px 0;">
+            <label style="font-size:12.5px;"><input type="checkbox" name="dir-tag" value="Cliente Final" onchange="onContactTagCheckboxChange()" style="width:auto;" /> Cliente Final</label>
+            <label style="font-size:12.5px;"><input type="checkbox" name="dir-tag" value="Comerciante" onchange="onContactTagCheckboxChange()" style="width:auto;" /> Comerciante</label>
+            <label style="font-size:12.5px;"><input type="checkbox" name="dir-tag" value="Taller" onchange="onContactTagCheckboxChange()" style="width:auto;" /> Taller</label>
+            <label style="font-size:12.5px;"><input type="checkbox" name="dir-tag" value="Inversionista" onchange="onContactTagCheckboxChange()" style="width:auto;" /> Inversionista</label>
+            <label style="font-size:12.5px;"><input type="checkbox" name="dir-tag" value="Socio de Negocio" onchange="onContactTagCheckboxChange()" style="width:auto;" /> Socio de Negocio</label>
+          </div>
+        </div>
+        <div class="form-group" id="group-dir-capital-base" style="display:none;">
+          <label>Capital Base Total (Socio Inversionista $)</label>
+          <input type="text" inputmode="numeric" id="dir-capital-base" oninput="formatCurrencyInput(this)" placeholder="Ej: 40.000.000" />
+        </div>
+        <div class="form-group"><label>Notas</label><textarea id="dir-notas" rows="2"></textarea></div>
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-directory-profile')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar Contacto</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL AUMENTO / RETIRO CAPITAL BASE -->
+  <div class="modal-backdrop" id="modal-partner-capital-mov">
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header"><h3 id="modal-pcap-title">Capital Base</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-partner-capital-mov')">✕</button></div>
       <div class="modal-body">
         <input type="hidden" id="pcap-partner-id" />
-        <div class="kpi-grid" id="pcap-summary-kpis" style="margin-bottom: 10px;"></div>
-
-        <form id="form-partner-capital-mov" onsubmit="savePartnerCapitalMovement(event)" style="background: rgba(15, 23, 42, 0.65); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px;">
+        <form onsubmit="savePartnerCapitalMovement(event)" style="display:flex; flex-direction:column; gap:10px;">
           <div class="form-grid">
-            <div class="form-group">
-              <label>Tipo de Movimiento *</label>
-              <select id="pcap-tipo" required>
-                <option value="AUMENTO">➕ Aumento de Capital Base (Nuevo aporte)</option>
-                <option value="RETIRO">➖ Retiro de Capital Base (Devolución al socio)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Monto ($ - Solo Números) *</label>
-              <input type="text" inputmode="numeric" id="pcap-monto" placeholder="Ej: 10.000.000" required oninput="formatCurrencyInput(this)" />
-            </div>
-            <div class="form-group">
-              <label>Fecha *</label>
-              <input type="date" id="pcap-fecha" required />
-            </div>
+            <div class="form-group"><label>Tipo</label><select id="pcap-tipo"><option value="AUMENTO_CAPITAL">Aumento de Capital Base</option><option value="RETIRO_CAPITAL">Retiro de Capital Base</option></select></div>
+            <div class="form-group"><label>Monto ($)</label><input type="text" inputmode="numeric" id="pcap-monto" required oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group"><label>Fecha</label><input type="date" id="pcap-fecha" required /></div>
           </div>
-          <div class="form-group">
-            <label>Nota / Observación</label>
-            <input type="text" id="pcap-nota" placeholder="Ej: Transferencia Bancolombia, retiro parcial de capital..." />
-          </div>
-          <div style="display: flex; justify-content: flex-end;">
-            <button type="submit" class="btn btn-primary btn-sm">💾 Registrar Movimiento en Base</button>
-          </div>
+          <div class="form-group"><label>Nota</label><input type="text" id="pcap-nota" /></div>
+          <div style="display:flex; justify-content:flex-end;"><button type="submit" class="btn btn-primary btn-sm">Registrar</button></div>
         </form>
-
-        <div class="table-responsive" style="margin-top: 10px;">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Movimiento</th>
-                <th>Monto ($)</th>
-                <th>Nota</th>
-              </tr>
-            </thead>
-            <tbody id="pcap-history-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-outline" onclick="closeModal('modal-partner-capital-mov')">Cerrar</button>
+        <div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Nota</th></tr></thead><tbody id="pcap-history-tbody"></tbody></table></div>
       </div>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 10: LIQUIDAR GANANCIAS POR PAGAR A SOCIO (SIN TOCAR BASE)
-       ========================================================= -->
+  <!-- MODAL LIQUIDAR UTILIDADES (CON SELECTOR OPCIONAL DE CUENTA) -->
   <div class="modal-backdrop" id="modal-partner-profit-pay">
-    <div class="modal-content" style="max-width: 600px;">
-      <div class="modal-header">
-        <div>
-          <h3 id="modal-ppay-title">💸 Liquidar Ganancias por Pagar</h3>
-          <span id="modal-ppay-subtitle" style="font-size: 12.5px; color: var(--text-muted);"></span>
-        </div>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-partner-profit-pay')">✕</button>
-      </div>
+    <div class="modal-content" style="max-width: 580px;">
+      <div class="modal-header"><h3 id="modal-ppay-title">Liquidar Utilidades</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-partner-profit-pay')">✕</button></div>
       <div class="modal-body">
         <input type="hidden" id="ppay-partner-id" />
-        <div class="kpi-grid" id="ppay-summary-kpis" style="margin-bottom: 10px;"></div>
-
-        <form id="form-partner-profit-pay" onsubmit="savePartnerProfitPayment(event)" style="background: rgba(15, 23, 42, 0.65); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px;">
+        <div class="kpi-grid" id="ppay-summary-kpis"></div>
+        <form onsubmit="savePartnerProfitPayment(event)" style="display:flex; flex-direction:column; gap:10px;">
           <div class="form-grid">
-            <div class="form-group">
-              <label>Monto de Ganancia a Pagar ($) *</label>
-              <input type="text" inputmode="numeric" id="ppay-monto" placeholder="Ej: 1.750.000" required oninput="formatCurrencyInput(this)" />
-              <span class="input-hint">Esto NO toca el Capital Base del socio; solo liquida sus ganancias pendientes.</span>
-            </div>
-            <div class="form-group">
-              <label>Fecha de Pago *</label>
-              <input type="date" id="ppay-fecha" required />
-            </div>
+            <div class="form-group"><label>Monto ($)</label><input type="text" inputmode="numeric" id="ppay-monto" required oninput="formatCurrencyInput(this)" /></div>
+            <div class="form-group"><label>Fecha</label><input type="date" id="ppay-fecha" required /></div>
           </div>
-          <div class="form-group">
-            <label>Nota / Comprobante</label>
-            <input type="text" id="ppay-nota" placeholder="Ej: Transferencia utilidades venta Mazda 2..." />
-          </div>
-          <div style="display: flex; justify-content: flex-end;">
-            <button type="submit" id="btn-ppay-submit" class="btn btn-success btn-sm">✅ Marcar Ganancia como Pagada</button>
-          </div>
+          <div class="form-group"><label>¿Mover este dinero en una de tus cuentas? (Opcional)</label><select id="ppay-money-location"></select></div>
+          <div class="form-group"><label>Nota</label><input type="text" id="ppay-nota" placeholder="Transferencia de utilidades..." /></div>
+          <div style="display:flex; justify-content:flex-end;"><button type="submit" id="btn-ppay-submit" class="btn btn-success btn-sm">Marcar Ganancia como Pagada</button></div>
         </form>
-
-        <div class="table-responsive" style="margin-top: 10px;">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Ganancia Pagada ($)</th>
-                <th>Nota</th>
-              </tr>
-            </thead>
-            <tbody id="ppay-history-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-outline" onclick="closeModal('modal-partner-profit-pay')">Cerrar</button>
+        <div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Pagado</th><th>Nota</th></tr></thead><tbody id="ppay-history-tbody"></tbody></table></div>
       </div>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 6: AGREGAR / EDITAR GASTO PROPIO (CON UBICACIÓN DE DINERO OBLIGATORIA)
-       ========================================================= -->
+  <!-- MODAL UBICACIÓN DINERO -->
+  <div class="modal-backdrop" id="modal-money-location">
+    <div class="modal-content" style="max-width: 460px;">
+      <div class="modal-header"><h3>Ubicación de Dinero Libre</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-money-location')">✕</button></div>
+      <form id="form-money-location" onsubmit="saveMoneyLocation(event)" class="modal-body">
+        <input type="hidden" id="mloc-id" />
+        <div class="form-group"><label>Nombre de Cuenta / Caja *</label><input type="text" id="mloc-nombre" required placeholder="Ej: Bancolombia, Nu, Efectivo Caja" /></div>
+        <div class="form-group"><label>Saldo Actual ($) *</label><input type="text" inputmode="numeric" id="mloc-saldo" required oninput="formatCurrencyInput(this)" /></div>
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-money-location')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL GASTO PROPIO -->
   <div class="modal-backdrop" id="modal-own-expense">
-    <div class="modal-content" style="max-width: 560px;">
-      <div class="modal-header">
-        <h3 id="modal-own-exp-title">Registrar Gasto Propio</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-own-expense')">✕</button>
-      </div>
+    <div class="modal-content" style="max-width: 500px;">
+      <div class="modal-header"><h3>Registrar Gasto Propio</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-own-expense')">✕</button></div>
       <form id="form-own-expense" onsubmit="saveOwnExpense(event)" class="modal-body">
-        <input type="hidden" id="oexp-id" />
         <div class="form-grid">
-          <div class="form-group">
-            <label>Fecha del Gasto *</label>
-            <input type="date" id="oexp-fecha" required />
-          </div>
-          <div class="form-group">
-            <label>Categoría *</label>
-            <select id="oexp-categoria" required>
+          <div class="form-group"><label>Fecha *</label><input type="date" id="oexp-fecha" required /></div>
+          <div class="form-group"><label>Categoría *</label>
+            <select id="oexp-categoria">
               <option value="Arriendo / Local">Arriendo / Local</option>
               <option value="Publicidad / Redes">Publicidad / Redes</option>
               <option value="Transporte / Combustible">Transporte / Combustible</option>
               <option value="Servicios / Internet">Servicios / Internet</option>
               <option value="Personal / Alimentación">Personal / Alimentación</option>
               <option value="Impuestos / Contabilidad">Impuestos / Contabilidad</option>
-              <option value="Otros Gastos Propios">Otros Gastos Propios</option>
+              <option value="Otros">Otros</option>
             </select>
           </div>
         </div>
-        <div class="form-group">
-          <label>Concepto / Descripción *</label>
-          <input type="text" id="oexp-concepto" placeholder="Ej: Pauta Facebook Ads, Gasolina diligencias, Arriendo oficina..." required />
-        </div>
+        <div class="form-group"><label>Concepto *</label><input type="text" id="oexp-concepto" required placeholder="Descripción del gasto..." /></div>
         <div class="form-grid">
-          <div class="form-group">
-            <label>Valor ($ - Solo Números con puntos) *</label>
-            <input type="text" inputmode="numeric" id="oexp-valor" placeholder="Ej: 250.000" required oninput="formatCurrencyInput(this)" />
-          </div>
-          <div class="form-group">
-            <label>Ubicación de Dinero Libre (Se descuenta automático) *</label>
-            <select id="oexp-location-id" required></select>
-          </div>
+          <div class="form-group"><label>Valor ($) *</label><input type="text" inputmode="numeric" id="oexp-valor" required oninput="formatCurrencyInput(this)" /></div>
+          <div class="form-group"><label>Descontar de Cuenta</label><select id="oexp-location-id"></select></div>
         </div>
-        <div class="modal-footer" style="padding: 12px 0 0;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-own-expense')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Gasto y Descontar Saldo</button>
-        </div>
+        <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-own-expense')">Cancelar</button><button type="submit" class="btn btn-primary">Guardar Gasto</button></div>
       </form>
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL 7: CREAR / EDITAR UBICACIÓN DE DINERO LIBRE (CUENTA BANCARIA O EFECTIVO FÍSICO)
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-money-location">
-    <div class="modal-content" style="max-width: 540px;">
-      <div class="modal-header">
-        <h3 id="modal-money-loc-title">🏦 Configurar Ubicación de Dinero Libre</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-money-location')">✕</button>
-      </div>
-      <form id="form-money-location" onsubmit="saveMoneyLocation(event)" class="modal-body">
-        <input type="hidden" id="mloc-id" />
-
-        <div class="form-group">
-          <label>Tipo de Ubicación de Dinero Libre *</label>
-          <select id="mloc-tipo" required onchange="onMoneyLocationTypeChange()">
-            <option value="Banco">🏦 Cuenta Bancaria (Ej: Bancolombia, Nu, Nequi, Davivienda)</option>
-            <option value="Efectivo">💵 Efectivo Físico (Requiere Lugar / Ubicación física)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label id="label-mloc-nombre">Nombre de la Cuenta Bancaria *</label>
-          <input type="text" id="mloc-nombre" placeholder="Ej: Bancolombia Ahorros / Nu Bank" required />
-        </div>
-
-        <div class="form-group" id="group-mloc-ubicacion-fisica" style="display: none;">
-          <label>Lugar / Ubicación Física del Efectivo (Obligatorio) *</label>
-          <input type="text" id="mloc-ubicacion-fisica" placeholder="Ej: Caja fuerte oficina, Efectivo Carlos, Casa..." />
-        </div>
-
-        <div class="form-group">
-          <label>Saldo Disponible Actual ($ - Solo Números con puntos) *</label>
-          <input type="text" inputmode="numeric" id="mloc-saldo" placeholder="Ej: 25.000.000" required oninput="formatCurrencyInput(this)" />
-          <span class="input-hint">De este saldo se restarán automáticamente los gastos que asocies a esta ubicación</span>
-        </div>
-
-        <div class="modal-footer" style="padding: 12px 0 0;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-money-location')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Ubicación de Dinero</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       MODAL 8: SELECTOR DE PLANTILLAS DE WHATSAPP (VENTA Y COMPRA)
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-whatsapp-templates">
-    <div class="modal-content" style="max-width: 680px;">
-      <div class="modal-header">
-        <div>
-          <h3>💬 Plantillas Oficiales de WhatsApp — Cartech Automóviles</h3>
-          <span id="wa-modal-subtitle" style="font-size: 12.5px; color: var(--text-muted);">Variables autocompletadas: {nombre}, {vehiculo}, {precio}, {kilometraje}</span>
-        </div>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-whatsapp-templates')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Nombre Destinatario ({nombre})</label>
-            <input type="text" id="wa-var-nombre" oninput="refreshWhatsAppTemplatesPreview()" />
-          </div>
-          <div class="form-group">
-            <label>Teléfono / WhatsApp (Solo Números)</label>
-            <input type="text" inputmode="numeric" id="wa-var-telefono" placeholder="Ej: 3104567890" oninput="enforcePhoneDigits(this)" />
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-group" style="flex: 2;">
-            <label>Vehículo ({vehiculo})</label>
-            <input type="text" id="wa-var-vehiculo" oninput="refreshWhatsAppTemplatesPreview()" />
-          </div>
-          <div class="form-group">
-            <label>Precio / Oferta ($ {precio})</label>
-            <input type="text" inputmode="numeric" id="wa-var-precio" oninput="formatCurrencyInput(this); refreshWhatsAppTemplatesPreview()" />
-          </div>
-          <div class="form-group">
-            <label>Kilometraje ({kilometraje})</label>
-            <input type="text" inputmode="numeric" id="wa-var-km" oninput="formatCurrencyInput(this); refreshWhatsAppTemplatesPreview()" />
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Selecciona una Plantilla de Venta o Compra (Haz clic para elegir):</label>
-          <div id="wa-templates-list" style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;"></div>
-        </div>
-
-        <div class="form-group">
-          <label>Mensaje Final Listo para Enviar (Puedes ajustarlo si deseas):</label>
-          <textarea id="wa-final-message" rows="4" style="font-size: 13.5px; line-height: 1.5;"></textarea>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-whatsapp-templates')">Cerrar</button>
-        <button type="button" class="btn btn-success" onclick="sendSelectedWhatsAppMessage()">💬 Enviar por WhatsApp Ahora</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       MODAL 9: CREAR / EDITAR PERFIL EN DIRECTORIO Y PERFILES
-       ========================================================= -->
-  <div class="modal-backdrop" id="modal-directory-profile">
-    <div class="modal-content" style="max-width: 680px;">
-      <div class="modal-header">
-        <h3 id="modal-dir-title">📇 Nuevo Contacto en Directorio y Perfiles</h3>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-directory-profile')">✕</button>
-      </div>
-      <form id="form-directory-profile" onsubmit="saveDirectoryProfile(event)" class="modal-body">
-        <input type="hidden" id="dir-id" />
-
-        <div class="form-group">
-          <label>Tipo de Perfil *</label>
-          <select id="dir-tipo" required onchange="onDirectoryProfileTypeChange()">
-            <option value="CLIENTE_FINAL">👤 Cliente Final (Comprador / Interesado)</option>
-            <option value="COMERCIANTE">🏢 Cliente Comerciante (Compra/Venta o Intermediario)</option>
-            <option value="PROVEEDOR">🔧 Proveedor (Talleres, Latonería, Repuestos, Tramitadores)</option>
-          </select>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label id="label-dir-nombre">Nombre Completo *</label>
-            <input type="text" id="dir-nombre" placeholder="Ej: Juan Pablo Rojas" required />
-          </div>
-          <div class="form-group">
-            <label>Teléfono / WhatsApp (Solo Números) *</label>
-            <input type="text" inputmode="numeric" id="dir-telefono" placeholder="Ej: 3104567890" maxlength="15" required oninput="enforcePhoneDigits(this)" />
-          </div>
-        </div>
-
-        <!-- Campos específicos: CLIENTE FINAL -->
-        <div id="dir-fields-cliente-final" style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-          <h4 style="font-size: 13.5px; color: #60a5fa;">👤 Datos de Cliente Final</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Cédula / Documento</label>
-              <input type="text" inputmode="numeric" id="dir-cf-documento" placeholder="Ej: 1.020.456.789" oninput="formatCurrencyInput(this)" />
-            </div>
-            <div class="form-group">
-              <label>Correo Electrónico</label>
-              <input type="email" id="dir-cf-correo" placeholder="Ej: cliente@correo.com" />
-            </div>
-            <div class="form-group">
-              <label>Ciudad</label>
-              <input type="text" id="dir-cf-ciudad" placeholder="Ej: Bogotá" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Vehículo de Interés o Adquirido</label>
-            <input type="text" id="dir-cf-vehiculo" list="colombia-vehicles-datalist" placeholder="Ej: Mazda CX-30 Grand Touring 2023" />
-          </div>
-        </div>
-
-        <!-- Campos específicos: CLIENTE COMERCIANTE -->
-        <div id="dir-fields-comerciante" style="display: none; flex-direction: column; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-          <h4 style="font-size: 13.5px; color: #c4b5fd;">🏢 Datos de Cliente Comerciante / Vitrina</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Contacto Principal</label>
-              <input type="text" id="dir-com-contacto" placeholder="Ej: Felipe Morales" oninput="enforceLettersAndSpaces(this)" />
-            </div>
-            <div class="form-group">
-              <label>Ciudad</label>
-              <input type="text" id="dir-com-ciudad" placeholder="Ej: Bogotá / Medellín / Bucaramanga" />
-            </div>
-            <div class="form-group">
-              <label>Especialidad / Gama que Maneja</label>
-              <input type="text" id="dir-com-especialidad" placeholder="Ej: Camionetas 4x4, Gama media, Comerciales" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Historial de Negocios</label>
-            <input type="text" id="dir-com-historial" placeholder="Ej: Nos compró 2 Mazda 3 y nos refiere camionetas Toyota" />
-          </div>
-        </div>
-
-        <!-- Campos específicos: PROVEEDOR -->
-        <div id="dir-fields-proveedor" style="display: none; flex-direction: column; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-          <h4 style="font-size: 13.5px; color: #fcd34d;">🔧 Datos de Proveedor / Taller / Servicio</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Especialidad / Servicio *</label>
-              <select id="dir-prov-especialidad">
-                <option value="Mecánica General">⚙️ Mecánica General</option>
-                <option value="Latonería y Pintura">🎨 Latonería y Pintura</option>
-                <option value="Tapicería y Detailing">💺 Tapicería y Polichado/Detailing</option>
-                <option value="Trámites y Traspasos">📄 Trámites y Traspasos</option>
-                <option value="Repuestos y Accesorios">🔩 Repuestos y Accesorios</option>
-                <option value="Llantas y Alineación">🛞 Llantas y Alineación</option>
-                <option value="Grúa / Transporte">🚛 Grúa / Transporte</option>
-                <option value="Peritaje / Escáner">📋 Peritaje / Escáner</option>
-                <option value="Otro Servicio">🔧 Otro Servicio</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Dirección / Sector</label>
-              <input type="text" id="dir-prov-direccion" placeholder="Ej: 7 de Agosto / Calle 127 / Morato" />
-            </div>
-            <div class="form-group">
-              <label>Calificación Interna (1 a 5 Estrellas)</label>
-              <select id="dir-prov-calificacion">
-                <option value="5">⭐⭐⭐⭐⭐ (5 - Excelente)</option>
-                <option value="4">⭐⭐⭐⭐ (4 - Muy bueno)</option>
-                <option value="3">⭐⭐⭐ (3 - Bueno / Regular)</option>
-                <option value="2">⭐⭐ (2 - Aceptable con reservas)</option>
-                <option value="1">⭐ (1 - No recomendado)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label id="label-dir-notas">Notas de Seguimiento / Observaciones / Precios</label>
-          <textarea id="dir-notas" rows="3" placeholder="Escribe notas de seguimiento, cumplimiento, precios o referencias..."></textarea>
-        </div>
-
-        <div class="modal-footer" style="padding: 12px 0 0;">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-directory-profile')">Cancelar</button>
-          <button type="submit" class="btn btn-primary">💾 Guardar Perfil en la Nube</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <script src="app.js"></script>
+  <!-- MÓDULOS JAVASCRIPT SEPARADOS (ARQUITECTURA SUPABASE) -->
+  <script src="supabaseConfig.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/contactos.js"></script>
+  <script src="js/peritajes.js"></script>
+  <script src="js/crm.js"></script>
+  <script src="js/finanzas.js"></script>
+  <script src="js/inventario.js"></script>
+  <script src="js/reportes.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
