@@ -92,6 +92,10 @@
       </div>
 
       <div class="topbar-right">
+        <button class="btn btn-outline btn-sm" id="btn-user-manual-topbar" onclick="openUserManual()" title="Abrir Manual de Usuario / Ayuda (Ver o guardar PDF)">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M9 10h6"/><path d="M9 14h4"/></svg>
+          <span class="hide-xs">Manual / Ayuda</span>
+        </button>
         <button class="btn btn-outline btn-sm" id="btn-install-pwa-topbar" onclick="triggerInstallPWA()" style="display: none;">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span>Instalar App</span>
@@ -372,6 +376,7 @@
             <div><h2>Configuración — Supabase</h2><p>Sesión segura, cambio de contraseña, Excel e importador temporal de respaldo JSON.</p></div>
           </div>
           <div class="top-actions">
+            <button class="btn btn-primary" onclick="openUserManual()">Manual de Usuario / Ayuda</button>
             <button class="btn btn-outline" id="btn-install-pwa-config" onclick="triggerInstallPWA()" style="display:none;">Instalar App</button>
             <button class="btn btn-outline" onclick="loadAllFromSupabase(false)">Recargar de Supabase</button>
           </div>

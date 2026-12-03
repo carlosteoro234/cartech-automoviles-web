@@ -13,6 +13,10 @@ function goHome() {
   openModule('home');
 }
 
+function openUserManual() {
+  window.open('./Manual_Usuario_Cartech_Automoviles.html', '_blank', 'noopener');
+}
+
 function updateMobileFloatingHomeVisibility() {
   const btn = document.getElementById('mobile-floating-home-btn');
   if (!btn) return;

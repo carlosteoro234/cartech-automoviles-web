@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manual de Usuario — Plataforma Cartech Automóviles</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: #0f172a;
+      background: #e2e8f0;
+      line-height: 1.48;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* BARRA SUPERIOR SOLO EN PANTALLA (SE OCULTA AL IMPRIMIR PDF) */
+    .screen-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #0b1220;
+      color: #f8fafc;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(2, 6, 23, 0.35);
+      border-bottom: 2px solid #0b4fa3;
+    }
+    .screen-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .screen-toolbar-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .screen-toolbar-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .screen-toolbar-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .tb-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tb-btn-primary {
+      background: #0b4fa3;
+      color: #fff;
+    }
+    .tb-btn-primary:hover { background: #1d4ed8; }
+    .tb-btn-outline {
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .tb-btn-outline:hover { background: rgba(255,255,255,0.16); }
+
+    /* HOJAS A4 */
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 14px auto;
+      background: #ffffff;
+      padding: 13mm 15mm 16mm 15mm;
+      position: relative;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.16);
+      page-break-after: always;
+      break-after: page;
+      display: flex;
+      flex-direction: column;
+    }
+    .page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .screen-toolbar { display: none !important; }
+      .page {
+        margin: 0;
+        box-shadow: none;
+        width: 210mm;
+        height: 297mm;
+        min-height: 297mm;
+        overflow: hidden;
+      }
+    }
+
+    /* ENCABEZADO Y PIE EDITORIAL EN CADA PÁGINA INTERNA */
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 9px;
+      color: #64748b;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .running-header .rh-brand {
+      color: #0b4fa3;
+      font-weight: 900;
+    }
+    .page-body {
+      flex: 1;
+    }
+    .running-footer {
+      margin-top: auto;
+      padding-top: 7px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9px;
+      color: #64748b;
+    }
+    .page-num-pill {
+      background: #0b4fa3;
+      color: #ffffff;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 9px;
+    }
+
+    /* PORTADA */
+    .cover-page {
+      padding: 0;
+      background: linear-gradient(155deg, #070d19 0%, #0d1b36 52%, #0b4fa3 100%);
+      color: #ffffff;
+      justify-content: space-between;
+    }
+    .cover-inner {
+      padding: 22mm 18mm 18mm 18mm;
+      height: 297mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .cover-accent-circle {
+      position: absolute;
+      right: -45mm;
+      top: -30mm;
+      width: 130mm;
+      height: 130mm;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(11, 79, 163, 0) 70%);
+      pointer-events: none;
+    }
+    .brand-split {
+      display: inline-flex;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid #ffffff;
+      font-weight: 900;
+      letter-spacing: 2.2px;
+      font-size: 28px;
+    }
+    .brand-car { background: #ffffff; color: #0b4fa3; padding: 6px 16px; }
+    .brand-tech { background: #0b4fa3; color: #ffffff; padding: 6px 16px; }
+    .brand-sub {
+      margin-top: 8px;
+      font-size: 10.5px;
+      letter-spacing: 3.4px;
+      color: #bae6fd;
+      font-weight: 700;
+    }
+    .cover-badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      color: #bae6fd;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+    .cover-title {
+      font-size: 40px;
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -0.6px;
+      margin-bottom: 14px;
+    }
+    .cover-lead {
+      font-size: 14.5px;
+      color: #cbd5e1;
+      max-width: 155mm;
+      line-height: 1.55;
+      margin-bottom: 24px;
+    }
+    .cover-audience-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 22px;
+    }
+    .cover-audience-box h4 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #7dd3fc;
+      margin-bottom: 6px;
+    }
+    .cover-audience-box p {
+      font-size: 12px;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+    .cover-footer {
+      border-top: 1px solid rgba(255,255,255,0.2);
+      padding-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    /* TÍTULOS DE CAPÍTULO */
+    .chapter-head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 8px;
+      margin-bottom: 11px;
+      border-bottom: 2.5px solid #0b4fa3;
+    }
+    .chapter-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: #0b4fa3;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chapter-head h2 {
+      font-size: 17px;
+      font-weight: 900;
+      color: #0b4fa3;
+      line-height: 1.15;
+    }
+    .chapter-head p {
+      font-size: 10.5px;
+      color: #475569;
+      margin-top: 1px;
+    }
+
+    /* COMPONENTES EDITORIALES */
+    .intro-p {
+      font-size: 11px;
+      color: #334155;
+      margin-bottom: 10px;
+    }
+    .sub-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 10px 0 6px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .card h4 {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #0b4fa3;
+      margin-bottom: 5px;
+    }
+    .card p, .card li {
+      font-size: 10.3px;
+      color: #334155;
+    }
+    .card ul {
+      padding-left: 15px;
+    }
+    .card li { margin-bottom: 3px; }
+
+    /* PASOS NUMERADOS */
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .step-item {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 3.5px solid #0b4fa3;
+      border-radius: 7px;
+      padding: 7px 10px;
+    }
+    .step-circle {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0b4fa3;
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .step-text {
+      font-size: 10.4px;
+      color: #1e293b;
+    }
+    .step-text strong { color: #0f172a; }
+
+    /* CAJAS ESPECIALES OBLIGATORIAS */
+    .box-click {
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-left: 4px solid #2563eb;
+      border-radius: 8px;
+      padding: 8px 11px;
+      margin: 8px 0;
+    }
+    .box-click-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #1d4ed8;
+      margin-bottom: 3px;
+    }
+    .box-click p, .box-click li {
+      font-size: 10px;
+      color: #1e3a8a;
+    }
+    .box-click ul { padding-left: 15px; }
+
+    .box-example {
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      border-left: 4px solid #059669;
+      border-radius: 8px;
+      padding: 8px 11px;
+      margin: 8px 0;
+    }
+    .box-example-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #047857;
+      margin-bottom: 3px;
+    }
+    .box-example p, .box-example li {
+      font-size: 10px;
+      color: #065f46;
+    }
+    .box-example ol, .box-example ul { padding-left: 16px; }
+
+    .box-warn {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-left: 4px solid #d97706;
+      border-radius: 8px;
+      padding: 8px 11px;
+      margin: 8px 0;
+    }
+    .box-warn-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #b45309;
+      margin-bottom: 2px;
+    }
+    .box-warn p {
+      font-size: 10px;
+      color: #78350f;
+    }
+
+    /* MOCKUPS Y DIAGRAMAS OSCUROS */
+    .visual-frame {
+      background: #0b1220;
+      border: 1.5px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 11px;
+      margin: 8px 0 10px 0;
+    }
+    .visual-caption {
+      text-align: center;
+      font-size: 9.2px;
+      color: #94a3b8;
+      margin-top: 6px;
+    }
+
+    /* TABLAS EDITORIALES */
+    table.ed-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 7px 0 10px 0;
+      font-size: 9.8px;
+    }
+    table.ed-table th {
+      background: #0b4fa3;
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-weight: 800;
+    }
+    table.ed-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+      color: #1e293b;
+    }
+    table.ed-table tr:nth-child(even) td { background: #f8fafc; }
+
+    /* PÍLDORAS DE BOTONES EXACTOS DE LA APP */
+    .ui-btn {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 9.3px;
+      font-weight: 800;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+    }
+    .ui-btn-blue { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+    .ui-btn-green { background: #047857; border-color: #10b981; color: #fff; }
+    .ui-btn-amber { background: #b45309; border-color: #f59e0b; color: #fff; }
+    .ui-btn-red { background: #b91c1c; border-color: #ef4444; color: #fff; }
+
+    /* TABLA DE CONTENIDO */
+    .toc-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 7px;
+    }
+    .toc-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toc-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: #0b4fa3;
+      color: #fff;
+      font-weight: 900;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .toc-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .toc-desc {
+      font-size: 9.6px;
+      color: #64748b;
+    }
+    .toc-pg {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0b4fa3;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    /* FLUJO HORIZONTAL */
+    .flow-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      margin: 8px 0 10px 0;
+    }
+    .flow-step {
+      flex: 1;
+      text-align: center;
+      padding: 7px 5px;
+      border-radius: 8px;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 9.6px;
+    }
+    .flow-step small {
+      display: block;
+      font-weight: 500;
+      font-size: 8.5px;
+      opacity: 0.92;
+      margin-top: 2px;
+    }
+    .flow-arrow {
+      font-size: 15px;
+      font-weight: 900;
+      color: #0b4fa3;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRA FLOTANTE SOLO PARA LECTURA EN PANTALLA (SE OCULTA AL IMPRIMIR PDF) -->
+  <div class="screen-toolbar">
+    <div class="screen-toolbar-left">
+      <div style="display:inline-flex; border-radius:5px; overflow:hidden; border:1px solid #fff; font-weight:900; font-size:13px;">
+        <span style="background:#fff; color:#0b4fa3; padding:2px 6px;">CAR</span>
+        <span style="background:#0b4fa3; color:#fff; padding:2px 6px;">TECH</span>
+      </div>
+      <div>
+        <div class="screen-toolbar-title">Manual de Usuario — Plataforma Cartech Automóviles</div>
+        <div class="screen-toolbar-sub">Guía visual completa paso a paso (11 páginas) • Lista para leer o guardar en PDF</div>
+      </div>
+    </div>
+    <div class="screen-toolbar-actions">
+      <button type="button" class="tb-btn tb-btn-primary" onclick="window.print()">🖨️ Imprimir / Guardar en PDF</button>
+      <button type="button" class="tb-btn tb-btn-outline" onclick="window.close()">✕ Cerrar</button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       PÁGINA 1: PORTADA CORPORATIVA
+       ====================================================================== -->
+  <section class="page cover-page">
+    <div class="cover-inner">
+      <div class="cover-accent-circle"></div>
+      <div>
+        <div class="brand-split">
+          <span class="brand-car">CAR</span>
+          <span class="brand-tech">TECH</span>
+        </div>
+        <div class="brand-sub">COMERCIALIZADORA DE VEHÍCULOS</div>
+      </div>
+
+      <div>
+        <div class="cover-badge">MANUAL OFICIAL DE OPERACIÓN • PC Y CELULAR ANDROID</div>
+        <h1 class="cover-title">Manual de Usuario<br/>Plataforma Cartech</h1>
+        <p class="cover-lead">
+          Guía práctica, visual y paso a paso para manejar todo el día a día de Cartech Automóviles:
+          seguimiento de clientes, peritajes técnicos, inventario de vehículos, gastos de traspaso,
+          negocios con socios, control de cuentas e informes en PDF y Excel.
+        </p>
+
+        <div class="cover-audience-box">
+          <h4>¿Para quién está hecho este manual?</h4>
+          <p>
+            Pensado especialmente para <strong>socios operativos, inversionistas, peritos y equipo comercial</strong>
+            (como Carlos, Henry Cuellar, Adriana Ángel y futuros aliados). No necesitas saber nada de sistemas:
+            cada pantalla está explicada con dibujos, flechas numeradas y ejemplos de la vida real.
+          </p>
+        </div>
+
+        <!-- Diagrama de flujo general del negocio -->
+        <svg viewBox="0 0 640 94" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <rect x="0" y="10" width="112" height="72" rx="10" fill="rgba(6,182,212,0.18)" stroke="#22d3ee" stroke-width="1.3"/>
+          <circle cx="56" cy="29" r="11" fill="#0891b2"/>
+          <text x="56" y="33" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Segoe UI, Arial">1</text>
+          <text x="56" y="55" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="800" font-family="Segoe UI, Arial">Prospectos</text>
+          <text x="56" y="70" text-anchor="middle" fill="#bae6fd" font-size="8.5" font-family="Segoe UI, Arial">Compra y Venta</text>
+
+          <path d="M116 46 L130 46" stroke="#7dd3fc" stroke-width="2"/>
+          <polygon points="130,42 137,46 130,50" fill="#7dd3fc"/>
+
+          <rect x="139" y="10" width="112" height="72" rx="10" fill="rgba(245,158,11,0.18)" stroke="#fbbf24" stroke-width="1.3"/>
+          <circle cx="195" cy="29" r="11" fill="#d97706"/>
+          <text x="195" y="33" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Segoe UI, Arial">2</text>
+          <text x="195" y="55" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="800" font-family="Segoe UI, Arial">Peritajes</text>
+          <text x="195" y="70" text-anchor="middle" fill="#fde68a" font-size="8.5" font-family="Segoe UI, Arial">Hoja Técnica PDF</text>
+
+          <path d="M255 46 L269 46" stroke="#7dd3fc" stroke-width="2"/>
+          <polygon points="269,42 276,46 269,50" fill="#7dd3fc"/>
+
+          <rect x="278" y="10" width="112" height="72" rx="10" fill="rgba(99,102,241,0.22)" stroke="#818cf8" stroke-width="1.3"/>
+          <circle cx="334" cy="29" r="11" fill="#4f46e5"/>
+          <text x="334" y="33" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Segoe UI, Arial">3</text>
+          <text x="334" y="55" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="800" font-family="Segoe UI, Arial">Inventario</text>
+          <text x="334" y="70" text-anchor="middle" fill="#c7d2fe" font-size="8.5" font-family="Segoe UI, Arial">Estados y Traspaso</text>
+
+          <path d="M394 46 L408 46" stroke="#7dd3fc" stroke-width="2"/>
+          <polygon points="408,42 415,46 408,50" fill="#7dd3fc"/>
+
+          <rect x="417" y="10" width="112" height="72" rx="10" fill="rgba(16,185,129,0.2)" stroke="#34d399" stroke-width="1.3"/>
+          <circle cx="473" cy="29" r="11" fill="#059669"/>
+          <text x="473" y="33" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Segoe UI, Arial">4</text>
+          <text x="473" y="55" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="800" font-family="Segoe UI, Arial">Finanzas y Socios</text>
+          <text x="473" y="70" text-anchor="middle" fill="#a7f3d0" font-size="8.5" font-family="Segoe UI, Arial">Gastos y Liquidación</text>
+
+          <path d="M533 46 L547 46" stroke="#7dd3fc" stroke-width="2"/>
+          <polygon points="547,42 554,46 547,50" fill="#7dd3fc"/>
+
+          <rect x="556" y="10" width="84" height="72" rx="10" fill="rgba(139,92,246,0.22)" stroke="#a78bfa" stroke-width="1.3"/>
+          <circle cx="598" cy="29" r="11" fill="#7c3aed"/>
+          <text x="598" y="33" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Segoe UI, Arial">5</text>
+          <text x="598" y="55" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Informes</text>
+          <text x="598" y="70" text-anchor="middle" fill="#ddd6fe" font-size="8.5" font-family="Segoe UI, Arial">360° y Excel</text>
+        </svg>
+      </div>
+
+      <div class="cover-footer">
+        <div><strong>Cartech Automóviles</strong> — Bogotá D.C., Colombia</div>
+        <div>Edición Operativa Completa • Uso en Computador y Celular</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 2: TABLA DE CONTENIDO Y CÓMO FUNCIONA LA PLATAFORMA
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>Manual de Usuario Oficial</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">☰</div>
+        <div>
+          <h2>Tabla de Contenido</h2>
+          <p>Encuentra rápidamente la guía de cada pantalla y función de la aplicación</p>
+        </div>
+      </div>
+
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">1</div><div><div class="toc-title">Introducción, Acceso y Navegación General</div><div class="toc-desc">Inicio de sesión, cierre automático de 12 horas, Pantalla de Inicio, Buscador Global por Placa y uso en Android</div></div></div>
+        <div class="toc-pg">Pág. 3</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">2</div><div><div class="toc-title">Módulo de Prospectos (CRM de Compra y Venta)</div><div class="toc-desc">Carros que nos ofrecen vs. clientes buscando carro, envío a Peritaje, Pasar a Inventario y estado Descartado</div></div></div>
+        <div class="toc-pg">Pág. 4</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">3</div><div><div class="toc-title">Módulo de Peritajes Técnicos</div><div class="toc-desc">Peritaje por placa, interruptor Prueba de Ruta, calificación por sistemas, Observaciones vs. Costos ($) y PDF de 2 páginas</div></div></div>
+        <div class="toc-pg">Pág. 5</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">4</div><div><div class="toc-title">Módulo de Inventario de Vehículos (El Corazón de la App)</div><div class="toc-desc">Creación rápida en En Compra, barra corrediza de estados, Prenda, Socios Operativos, Validador y Gastos de Traspaso (Cliente)</div></div></div>
+        <div class="toc-pg">Pág. 6–7</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">5</div><div><div class="toc-title">Módulo de Finanzas, Socios, Liquidez y Validación de Gastos</div><div class="toc-desc">Cuentas de dinero libre, flujo de aprobación de gastos, Gastos Propios, Capital Base, Liquidación y Hoja PDF interna</div></div></div>
+        <div class="toc-pg">Pág. 8–9</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">6</div><div><div class="toc-title">Módulo de Directorio Maestro e Informes 360°</div><div class="toc-desc">Agenda única sin duplicados, etiquetas múltiples, botón "+ Crear rápido", Informe 360° y Generador Configurable (PDF / Excel)</div></div></div>
+        <div class="toc-pg">Pág. 10</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-left"><div class="toc-badge">7</div><div><div class="toc-title">Configuración, Permisos, Respaldo y Reglas de Oro</div><div class="toc-desc">Creación de usuarios desde Cuenta Maestra, permisos por módulo, copia de seguridad en Excel y 7 reglas clave</div></div></div>
+        <div class="toc-pg">Pág. 11</div>
+      </div>
+
+      <div class="sub-title" style="margin-top:14px;">💡 ¿Cómo está conectada toda la plataforma?</div>
+      <p class="intro-p">
+        En Cartech Automóviles toda la información se guarda <strong>en tiempo real en la nube</strong>. Eso significa que
+        si un perito llena un peritaje desde su celular en la calle, segundos después ya aparece en el computador de la oficina.
+        Además, cada módulo se habla con los demás para que <strong>nunca tengas que escribir los mismos datos dos veces</strong>:
+      </p>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>🔗 Todo gira alrededor de la Placa</h4>
+          <p>Desde que alguien ofrece un carro en <strong>Prospectos</strong>, pasa por <strong>Peritajes</strong> y llega a <strong>Inventario</strong> y <strong>Finanzas</strong>, la plataforma conserva el historial completo de esa placa sin borrar nada importante.</p>
+        </div>
+        <div class="card">
+          <h4>👥 Cada persona ve lo suyo</h4>
+          <p>Cada integrante entra con su propio correo y contraseña. El administrador decide qué módulos puede ver cada usuario y, en negocios compartidos, el vehículo aparece automáticamente en la cuenta de los socios participantes.</p>
+        </div>
+      </div>
+
+      <div class="box-warn">
+        <div class="box-warn-title">⚠️ Cómo leer los símbolos de este manual</div>
+        <p>
+          Los recuadros oscuros con círculos numerados (<strong>①, ②, ③</strong>) muestran las pantallas reales de la app.
+          Los recuadros azules <strong>"¿Qué pasa cuando haces clic aquí?"</strong> explican las acciones automáticas que hace el sistema por ti,
+          y los recuadros verdes <strong>"Ejemplo práctico"</strong> muestran casos reales del negocio.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Guía Operativa</span>
+      <span class="page-num-pill">Página 2 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 3: CAPÍTULO 1 — ACCESO, INICIO Y NAVEGACIÓN GENERAL
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>1. Introducción, Acceso y Navegación General</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">1</div>
+        <div>
+          <h2>Introducción, Acceso y Navegación General</h2>
+          <p>Cómo entrar a tu cuenta, moverte rápido por los módulos y buscar cualquier placa en segundos</p>
+        </div>
+      </div>
+
+      <div class="step-list">
+        <div class="step-item">
+          <div class="step-circle">1</div>
+          <div class="step-text"><strong>Iniciar sesión con tu cuenta:</strong> Abre el enlace de Cartech en tu computador o celular, escribe tu <strong>Correo Electrónico</strong> y tu <strong>Contraseña</strong>, y pulsa el botón azul <span class="ui-btn ui-btn-blue">Ingresar</span>.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">2</div>
+          <div class="step-text"><strong>Cierre automático por seguridad (12 horas):</strong> Si dejas la aplicación abierta sin usarla durante <strong>12 horas seguidas</strong>, tu sesión se cierra sola para proteger el dinero y los datos de clientes. Solo vuelve a escribir tu correo y contraseña para continuar.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">3</div>
+          <div class="step-text"><strong>Instalar como App en celular Android o PC:</strong> Si ves el botón <span class="ui-btn">Instalar App</span> arriba a la derecha, tócalo para guardar el ícono oficial de <strong>CARTECH</strong> en tu pantalla de inicio y abrirla como cualquier aplicación.</div>
+        </div>
+      </div>
+
+      <!-- MOCKUP SVG DE LA PANTALLA DE INICIO Y BARRA SUPERIOR -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 265" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- Barra superior -->
+          <rect x="8" y="8" width="634" height="40" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+          <rect x="18" y="16" width="68" height="24" rx="4" fill="#0b4fa3" stroke="#fff" stroke-width="1"/>
+          <text x="52" y="32" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="900" font-family="Segoe UI, Arial">CARTECH</text>
+
+          <rect x="140" y="15" width="235" height="26" rx="13" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+          <text x="257" y="31" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-family="Segoe UI, Arial">Buscar placa global (ej: KLP842)...</text>
+
+          <rect x="445" y="17" width="66" height="22" rx="6" fill="rgba(59,130,246,0.22)" stroke="#60a5fa"/>
+          <text x="478" y="31" text-anchor="middle" fill="#bfdbfe" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Manual</text>
+
+          <rect x="518" y="17" width="68" height="22" rx="11" fill="rgba(16,185,129,0.18)" stroke="#34d399"/>
+          <text x="552" y="31" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">En línea</text>
+
+          <rect x="593" y="17" width="42" height="22" rx="6" fill="rgba(239,68,68,0.2)" stroke="#f87171"/>
+          <text x="614" y="31" text-anchor="middle" fill="#fca5a5" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Salir</text>
+
+          <!-- Callout 1: Logo -->
+          <circle cx="52" cy="68" r="10" fill="#2563eb"/>
+          <text x="52" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="900" font-family="Segoe UI, Arial">1</text>
+          <path d="M52 57 L52 44" stroke="#60a5fa" stroke-width="1.6"/>
+          <text x="52" y="90" text-anchor="middle" fill="#93c5fd" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Toca el logo</text>
+          <text x="52" y="100" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-family="Segoe UI, Arial">Vuelve al Inicio</text>
+
+          <!-- Callout 2: Buscador Global -->
+          <circle cx="257" cy="68" r="10" fill="#d97706"/>
+          <text x="257" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="900" font-family="Segoe UI, Arial">2</text>
+          <path d="M257 57 L257 44" stroke="#fbbf24" stroke-width="1.6"/>
+          <text x="257" y="90" text-anchor="middle" fill="#fde68a" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Buscador Global por Placa</text>
+          <text x="257" y="100" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-family="Segoe UI, Arial">Busca al tiempo en Inventario, Peritajes y Prospectos</text>
+
+          <!-- Callout 3: Manual y Salir -->
+          <circle cx="535" cy="68" r="10" fill="#059669"/>
+          <text x="535" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="900" font-family="Segoe UI, Arial">3</text>
+          <path d="M526 62 L495 43" stroke="#34d399" stroke-width="1.4"/>
+          <path d="M544 62 L605 43" stroke="#f87171" stroke-width="1.4"/>
+          <text x="535" y="90" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Manual de Ayuda y Salir</text>
+          <text x="535" y="100" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-family="Segoe UI, Arial">Abre esta guía o cierra tu sesión</text>
+
+          <!-- Tarjetas de Módulos (Fila 1) -->
+          <rect x="26" y="116" width="140" height="46" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.4"/>
+          <text x="96" y="137" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Inventario</text>
+          <text x="96" y="151" text-anchor="middle" fill="#a5b4fc" font-size="8" font-family="Segoe UI, Arial">Vehículos y estados</text>
+
+          <rect x="178" y="116" width="140" height="46" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="248" y="137" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Peritajes</text>
+          <text x="248" y="151" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI, Arial">Inspección por placa</text>
+
+          <rect x="330" y="116" width="140" height="46" rx="8" fill="#1e293b" stroke="#06b6d4" stroke-width="1.4"/>
+          <text x="400" y="137" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Prospectos</text>
+          <text x="400" y="151" text-anchor="middle" fill="#67e8f9" font-size="8" font-family="Segoe UI, Arial">Compra y venta</text>
+
+          <rect x="482" y="116" width="140" height="46" rx="8" fill="#1e293b" stroke="#8b5cf6" stroke-width="1.4"/>
+          <text x="552" y="137" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Directorio</text>
+          <text x="552" y="151" text-anchor="middle" fill="#c4b5fd" font-size="8" font-family="Segoe UI, Arial">Contactos e Informe 360°</text>
+
+          <!-- Tarjetas de Módulos (Fila 2) -->
+          <rect x="102" y="172" width="140" height="46" rx="8" fill="#1e293b" stroke="#10b981" stroke-width="1.4"/>
+          <text x="172" y="193" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Finanzas y Socios</text>
+          <text x="172" y="207" text-anchor="middle" fill="#6ee7b7" font-size="8" font-family="Segoe UI, Arial">Capital y utilidades</text>
+
+          <rect x="254" y="172" width="140" height="46" rx="8" fill="#1e293b" stroke="#14b8a6" stroke-width="1.4"/>
+          <text x="324" y="193" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Liquidez y Gastos</text>
+          <text x="324" y="207" text-anchor="middle" fill="#5eead4" font-size="8" font-family="Segoe UI, Arial">Cuentas y egresos</text>
+
+          <rect x="406" y="172" width="140" height="46" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.4"/>
+          <text x="476" y="193" text-anchor="middle" fill="#fff" font-size="10" font-weight="800" font-family="Segoe UI, Arial">Configuración</text>
+          <text x="476" y="207" text-anchor="middle" fill="#cbd5e1" font-size="8" font-family="Segoe UI, Arial">Seguridad y respaldo</text>
+
+          <!-- Callout 4: Botón Flotante Android -->
+          <rect x="210" y="230" width="112" height="26" rx="13" fill="#0f172a" stroke="#38bdf8" stroke-width="1.4"/>
+          <text x="266" y="247" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">🏠 Inicio (Móvil)</text>
+          <circle cx="348" cy="243" r="10" fill="#7c3aed"/>
+          <text x="348" y="247" text-anchor="middle" fill="#fff" font-size="10" font-weight="900" font-family="Segoe UI, Arial">4</text>
+          <path d="M337 243 L325 243" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="366" y="241" fill="#ddd6fe" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Botón Flotante en Celular Android</text>
+          <text x="366" y="252" fill="#cbd5e1" font-size="7.8" font-family="Segoe UI, Arial">Se esconde al bajar y reaparece al subir el dedo</text>
+        </svg>
+        <div class="visual-caption">Pantalla de Inicio (Home) y Barra Superior: diseño real de Cartech Automóviles</div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>🔐 ¿Por qué veo menos tarjetas que otra persona?</h4>
+          <p>En la Pantalla de Inicio (Home) <strong>cada usuario ve únicamente los módulos que tiene autorizados</strong> por la Cuenta Maestra. Por ejemplo, un perito puede ver solo <em>Peritajes</em> y <em>Prospectos</em>, mientras que un socio ve también <em>Inventario</em> y <em>Finanzas</em>.</p>
+        </div>
+        <div class="card">
+          <h4>📱 Comodidad en Celular Android</h4>
+          <p>En el celular las tablas se convierten en tarjetas limpias para leer sin mover la pantalla hacia los lados. Además, cuando entras a cualquier módulo aparece el botón flotante <strong>🏠 Inicio</strong> abajo para volver al menú principal con el pulgar.</p>
+        </div>
+      </div>
+
+      <div class="box-click">
+        <div class="box-click-title">👆 ¿Qué pasa cuando escribes una placa en el Buscador Global (②)?</div>
+        <p>
+          Al escribir al menos 2 letras o números (por ejemplo <strong>KLP842</strong>), se despliega una lista inmediata que revisa al mismo tiempo
+          <strong>Inventario</strong>, <strong>Peritajes</strong> y <strong>Prospectos</strong>. Si haces clic en cualquiera de los resultados, la aplicación te lleva directo a la ficha exacta de ese carro sin tener que buscarlo módulo por módulo.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 1: Acceso y Navegación</span>
+      <span class="page-num-pill">Página 3 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 4: CAPÍTULO 2 — MÓDULO DE PROSPECTOS (CRM)
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>2. Módulo de Prospectos (CRM de Compra y Venta)</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">2</div>
+        <div>
+          <h2>Módulo de Prospectos (CRM de Compra y Venta)</h2>
+          <p>Controla cada carro que nos ofrecen y cada cliente interesado en comprar antes de cerrar negocio</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card" style="border-top: 3px solid #059669;">
+          <h4>📥 Prospectos de Compra (Carros que nos ofrecen)</h4>
+          <p>Úsalo cuando un propietario o comerciante te ofrece un vehículo para comprar. Aquí anotas la placa, el modelo, el valor que pide, haces su <strong>Peritaje</strong> y, si cierran negocio, lo pasas a Inventario con un clic.</p>
+        </div>
+        <div class="card" style="border-top: 3px solid #0b4fa3;">
+          <h4>📤 Prospectos de Venta (Clientes buscando carro)</h4>
+          <p>Úsalo cuando un cliente pregunta por un carro disponible o te encarga buscar un modelo específico. Llevas sus notas comerciales y tienes un enlace directo de <strong>WhatsApp →</strong> para escribirle al instante.</p>
+        </div>
+      </div>
+
+      <div class="sub-title">👣 Paso a paso para crear un Prospecto</div>
+      <div class="step-list">
+        <div class="step-item">
+          <div class="step-circle">1</div>
+          <div class="step-text">Entra a <strong>Prospectos</strong> y pulsa <span class="ui-btn ui-btn-green">+ Prospecto Compra</span> o <span class="ui-btn ui-btn-blue">+ Prospecto Venta</span> arriba a la derecha.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">2</div>
+          <div class="step-text">Elige el <strong>Contacto</strong> en la lista. Si la persona es nueva, pulsa <span class="ui-btn">+ Crear rápido</span> ahí mismo: el contacto <strong>se guarda automáticamente en el Directorio Maestro sin duplicarse</strong> (si el nombre o teléfono ya existía, la app te avisa).</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">3</div>
+          <div class="step-text">Escribe la <strong>Placa</strong> (si la tienes), el <strong>Vehículo</strong> (ej. <em>Mazda 3 Touring 2021</em>), el estado inicial (<em>SEGUIMIENTO</em> o <em>NEGOCIACION</em>) y tus <strong>Notas Comerciales</strong>. Pulsa <span class="ui-btn ui-btn-blue">Guardar Prospecto</span>.</div>
+        </div>
+      </div>
+
+      <!-- DIAGRAMA DE FLUJO DE UN PROSPECTO DE COMPRA -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 132" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- Caja 1 -->
+          <rect x="10" y="14" width="136" height="62" rx="8" fill="#1e293b" stroke="#22d3ee" stroke-width="1.5"/>
+          <text x="78" y="34" text-anchor="middle" fill="#67e8f9" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">① Prospecto Compra</text>
+          <text x="78" y="49" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-family="Segoe UI, Arial">Dueño ofrece carro</text>
+          <text x="78" y="62" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="Segoe UI, Arial">Estado: SEGUIMIENTO</text>
+
+          <path d="M148 45 L170 45" stroke="#38bdf8" stroke-width="2"/>
+          <polygon points="170,41 178,45 170,49" fill="#38bdf8"/>
+
+          <!-- Caja 2 -->
+          <rect x="180" y="14" width="142" height="62" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="251" y="34" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">② Crear Peritaje</text>
+          <text x="251" y="49" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-family="Segoe UI, Arial">Puntaje % y daños ($)</text>
+          <text x="251" y="62" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="Segoe UI, Arial">Queda amarrado a la placa</text>
+
+          <!-- Flecha derecha (Sí compramos) -->
+          <path d="M324 34 L388 34" stroke="#34d399" stroke-width="2"/>
+          <polygon points="388,30 396,34 388,38" fill="#34d399"/>
+          <text x="358" y="27" text-anchor="middle" fill="#6ee7b7" font-size="8" font-weight="800" font-family="Segoe UI, Arial">SI HAY NEGOCIO</text>
+
+          <!-- Caja 3A (Pasar a Inventario) -->
+          <rect x="398" y="8" width="242" height="50" rx="8" fill="rgba(16,185,129,0.16)" stroke="#10b981" stroke-width="1.5"/>
+          <text x="519" y="27" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">③ Botón "Pasar a Inventario →"</text>
+          <text x="519" y="42" text-anchor="middle" fill="#e2e8f0" font-size="8.3" font-family="Segoe UI, Arial">Crea el carro en EN_COMPRA con vendedor y peritaje unidos</text>
+
+          <!-- Flecha abajo (No compramos) -->
+          <path d="M251 78 L251 100 L388 100" fill="none" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <polygon points="388,96 396,100 388,104" fill="#f87171"/>
+          <text x="320" y="94" text-anchor="middle" fill="#fca5a5" font-size="8" font-weight="800" font-family="Segoe UI, Arial">SI NO SE COMPRA</text>
+
+          <!-- Caja 3B (Descartado) -->
+          <rect x="398" y="74" width="242" height="50" rx="8" fill="rgba(239,68,68,0.14)" stroke="#f87171" stroke-width="1.5"/>
+          <text x="519" y="93" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">Estado "DESCARTADO"</text>
+          <text x="519" y="108" text-anchor="middle" fill="#e2e8f0" font-size="8.3" font-family="Segoe UI, Arial">El peritaje NUNCA se borra • Avisa si la placa vuelve meses después</text>
+        </svg>
+        <div class="visual-caption">Camino de un Prospecto de Compra: desde que ofrecen el carro hasta Inventario o Descartado</div>
+      </div>
+
+      <div class="box-click">
+        <div class="box-click-title">👆 ¿Qué pasa cuando haces clic en los botones de acción de un Prospecto?</div>
+        <ul>
+          <li><span class="ui-btn ui-btn-blue">Crear Peritaje</span> / <span class="ui-btn ui-btn-blue">Editar Peritaje</span>: Abre la hoja técnica prellenada con la placa, modelo y contacto de ese prospecto. Al guardar, en el prospecto aparece automáticamente el puntaje y los daños estimados.</li>
+          <li><span class="ui-btn ui-btn-green">PDF</span>: Genera de inmediato el informe oficial del peritaje de ese prospecto.</li>
+          <li><span class="ui-btn">Pasar a Inventario →</span>: Marca el prospecto como <strong>CERRADO</strong> y abre la ficha del vehículo en <strong>Inventario (EN_COMPRA)</strong> trayendo ya la placa, el vendedor y el peritaje enlazado.</li>
+        </ul>
+      </div>
+
+      <div class="box-example">
+        <div class="box-example-title">✅ Ejemplo práctico paso a paso</div>
+        <p>
+          Don Luis ofrece un <strong>Kia Picanto 2022 (placa KLP842)</strong>. Lo creas como <em>Prospecto de Compra</em> y le haces el peritaje, que arroja daños de $1.200.000. Don Luis pide muy caro y no cierran negocio, así que cambias el estado a <strong>DESCARTADO</strong>.
+          Cuatro meses después vuelve a llamar con un mejor precio: apenas escribes <strong>KLP842</strong>, la app te muestra una alerta amarilla avisándote que <strong>esa placa ya tiene un peritaje previo</strong> y te deja abrirlo con un clic.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 2: Prospectos (CRM)</span>
+      <span class="page-num-pill">Página 4 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 5: CAPÍTULO 3 — MÓDULO DE PERITAJES TÉCNICOS
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>3. Módulo de Peritajes Técnicos</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">3</div>
+        <div>
+          <h2>Módulo de Peritajes Técnicos</h2>
+          <p>Inspección profesional desde el celular o computador y reporte formal en PDF de 2 páginas</p>
+        </div>
+      </div>
+
+      <p class="intro-p">
+        Puedes iniciar un peritaje de tres formas: <strong>(1)</strong> desde el botón <span class="ui-btn ui-btn-blue">Crear Peritaje</span> en un <em>Prospecto de Compra</em>,
+        <strong>(2)</strong> desde el botón verde <span class="ui-btn ui-btn-green">Realizar peritaje</span> en un carro que ya está en <em>Inventario</em> y aún no tiene peritaje,
+        o <strong>(3)</strong> entrando al módulo <strong>Peritajes</strong> y pulsando <span class="ui-btn ui-btn-blue">+ Nuevo Peritaje</span> (donde verás un selector con todos los Prospectos de Compra y carros de Inventario sin peritaje).
+      </p>
+
+      <!-- MOCKUP SVG DEL FORMULARIO DE PERITAJE -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 186" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- Fila 1: Prueba de ruta -->
+          <rect x="12" y="10" width="210" height="50" rx="8" fill="#1e293b" stroke="#475569"/>
+          <text x="24" y="26" fill="#cbd5e1" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">① ¿Se realizó prueba de ruta? *</text>
+          <rect x="24" y="33" width="84" height="20" rx="5" fill="#059669"/>
+          <text x="66" y="46" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">Sí (Evalúa Motor)</text>
+          <rect x="116" y="33" width="94" height="20" rx="5" fill="#0f172a" stroke="#64748b"/>
+          <text x="163" y="46" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700" font-family="Segoe UI, Arial">No (Oculta Motor)</text>
+
+          <path d="M225 35 L247 35" stroke="#34d399" stroke-width="2"/>
+          <polygon points="247,31 255,35 247,39" fill="#34d399"/>
+
+          <!-- Fila 1 derecha: Motor y Caja -->
+          <rect x="258" y="10" width="380" height="50" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.3"/>
+          <text x="270" y="26" fill="#fcd34d" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">② MOTOR, CAJA Y PRUEBA DE RUTA (Estados mecánicos + Observación)</text>
+          <rect x="270" y="33" width="150" height="20" rx="4" fill="#0f172a" stroke="#64748b"/>
+          <text x="278" y="46" fill="#f8fafc" font-size="8.5" font-family="Segoe UI, Arial">Estado: Fuga leve ▾</text>
+          <rect x="428" y="33" width="200" height="20" rx="4" fill="#0f172a" stroke="#38bdf8"/>
+          <text x="436" y="46" fill="#bae6fd" font-size="8.5" font-family="Segoe UI, Arial">Obs: "Sudoración leve tapa válvulas"</text>
+
+          <!-- Fila 2: Llantas y sistemas -->
+          <rect x="12" y="70" width="626" height="44" rx="8" fill="#1e293b" stroke="#334155"/>
+          <text x="24" y="86" fill="#93c5fd" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">③ SISTEMAS EVALUADOS EN VIVO + LLANTAS DE 10% EN 10%</text>
+          <text x="24" y="103" fill="#e2e8f0" font-size="8.5" font-family="Segoe UI, Arial">• Estructura y Chasis   • Motor y Caja   • Latonería y Pintura   • Interior, Eléctrico y Vidrios   • Llantas (0% a 100%)</text>
+
+          <!-- Fila 3: Bloque separado de costos -->
+          <rect x="12" y="124" width="626" height="52" rx="8" fill="rgba(245,158,11,0.14)" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="24" y="141" fill="#fde68a" font-size="9" font-weight="800" font-family="Segoe UI, Arial">④ BLOQUE SEPARADO: 💵 Costos Estimados de Reparación / Observaciones Económicas</text>
+          <rect x="24" y="148" width="138" height="20" rx="4" fill="#0f172a" stroke="#fbbf24"/>
+          <text x="32" y="161" fill="#f8fafc" font-size="8.2" font-family="Segoe UI, Arial">Mecánica: $ 450.000</text>
+          <rect x="170" y="148" width="146" height="20" rx="4" fill="#0f172a" stroke="#fbbf24"/>
+          <text x="178" y="161" fill="#f8fafc" font-size="8.2" font-family="Segoe UI, Arial">Latonería: $ 600.000</text>
+          <rect x="324" y="148" width="144" height="20" rx="4" fill="#0f172a" stroke="#fbbf24"/>
+          <text x="332" y="161" fill="#f8fafc" font-size="8.2" font-family="Segoe UI, Arial">Llantas: $ 800.000</text>
+          <rect x="476" y="148" width="150" height="20" rx="4" fill="#059669"/>
+          <text x="551" y="161" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">Total Daños: $ 1.850.000</text>
+        </svg>
+        <div class="visual-caption">Estructura exacta del Peritaje: el estado y la observación van por pieza; el dinero va siempre en su bloque económico aparte</div>
+      </div>
+
+      <table class="ed-table">
+        <thead>
+          <tr><th style="width:28%;">Sección del Peritaje</th><th>Cómo se llena correctamente</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Interruptor Prueba de Ruta</strong></td>
+            <td>Si tocas <strong>Sí</strong>, calificas Motor, Caja, Fluidos y Suspensión con estados mecánicos reales (<em>Óptimo / Bueno, Regular / Con detalle, Fuga leve, Requiere reparación, No aplica</em>). Si tocas <strong>No</strong>, esa zona se oculta y en el PDF sale la aclaración automática.</td>
+          </tr>
+          <tr>
+            <td><strong>Observación por pieza</strong></td>
+            <td>La casilla al frente de cada pieza es <strong>solo texto descriptivo</strong> (ej: <em>"rayón leve puerta trasera"</em> o <em>"punta derecha reparada"</em>). <strong>Nunca escribas valores en dinero aquí.</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Llantas (10% en 10%)</strong></td>
+            <td>Se califica la vida útil de cada una de las 4 llantas (DI, DD, TI, TD) en pasos de 10% (ej. 70% = Bueno, 90% = Excelente, 20% = Regular).</td>
+          </tr>
+          <tr>
+            <td><strong>Costos Estimados ($)</strong></td>
+            <td>Al final encuentras el recuadro amarillo para escribir el costo aproximado en <em>Mecánica, Latonería y Pintura, Llantas/Suspensión</em> y <em>Otros</em>. La app suma el total automáticamente.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="box-click">
+        <div class="box-click-title">🖨️ ¿Cómo sacar el PDF formal de 2 páginas para entregar al cliente?</div>
+        <p>
+          Guarda el peritaje y, en la lista principal del módulo <strong>Peritajes</strong>, haz clic en el botón verde <span class="ui-btn ui-btn-green">PDF</span>.
+          Se abrirá la <strong>Hoja Técnica de Peritaje e Inspección Vehicular</strong> de 2 páginas con logo CARTECH, puntaje global, barras de sistemas,
+          diagrama visual del vehículo y llantas, tabla detallada de piezas con tus observaciones, nota legal de responsabilidad y espacios de firma.
+        </p>
+      </div>
+
+      <div class="box-warn">
+        <div class="box-warn-title">⚠️ Importante: Regla de Solo Lectura</div>
+        <p>
+          Cuando un carro pasa a Inventario, su peritaje queda protegido como <strong>Solo Lectura</strong> para que nadie altere el registro original.
+          Desde Inventario el botón <span class="ui-btn">Ver Peritaje</span> abre una vista previa rápida; para imprimir o descargar el PDF oficial, entra siempre al módulo <strong>Peritajes</strong>.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 3: Peritajes Técnicos</span>
+      <span class="page-num-pill">Página 5 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 6: CAPÍTULO 4 (PARTE 1) — INVENTARIO DE VEHÍCULOS
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>4. Módulo de Inventario de Vehículos (Parte 1 de 2)</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">4</div>
+        <div>
+          <h2>Módulo de Inventario de Vehículos (El Corazón de la App)</h2>
+          <p>Registro rápido, barra corrediza de estados, checklist documental y alerta obligatoria de prenda</p>
+        </div>
+      </div>
+
+      <p class="intro-p">
+        En <strong>Inventario</strong> llevas el control operativo limpio de cada vehículo (sin saturar la pantalla con cuentas internas de socios, que se consultan en <em>Finanzas y Socios</em>).
+        Arriba tienes una <strong>barra corrediza</strong> (que puedes deslizar con el dedo en Android) para filtrar por cada etapa del carro:
+      </p>
+
+      <!-- BARRA CORREDIZA DE ESTADOS -->
+      <div class="flow-row">
+        <div class="flow-step" style="background:#6d28d9;">EN_COMPRA<small>Registro rápido</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="background:#d97706;">ALISTAMIENTO<small>Ya comprado</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="background:#0b4fa3;">PUBLICADO<small>En vitrina</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="background:#059669;">VENDIDO<small>Venta cerrada</small></div>
+        <div class="flow-arrow">|</div>
+        <div class="flow-step" style="background:#991b1b;">ANULADO<small>Cancelado</small></div>
+      </div>
+
+      <table class="ed-table">
+        <thead>
+          <tr><th style="width:20%;">Estado</th><th>¿Qué significa y qué hace la app automáticamente con el dinero?</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>En Compra</strong></td>
+            <td>Sirve para ingresar un carro <strong>en menos de 1 minuto</strong> mientras se cierra el trato. Solo te pide: <strong>Placa, Modelo, Kilometraje, Fecha SOAT, Fecha Tecno y Contacto Vendedor</strong>. <em>En este paso todavía NO se pide precio de compra ni se descuenta dinero de tus cuentas.</em></td>
+          </tr>
+          <tr>
+            <td><strong>Alistamiento</strong></td>
+            <td>Significa que <strong>el carro ya se compró</strong>. Al cambiarlo a este estado se abre la sección financiera: ingresas el <strong>Precio Compra ($)</strong>, eliges de qué cuenta salió tu capital (ej. Bancolombia) y agregas socios si aplica. La app descuenta automáticamente el dinero de esa cuenta.</td>
+          </tr>
+          <tr>
+            <td><strong>Publicado</strong></td>
+            <td>El vehículo ya terminó taller/limpieza y está listo para venderse. Puedes registrar el <strong>Precio Publicado ($)</strong> como referencia en la tarjeta.</td>
+          </tr>
+          <tr>
+            <td><strong>Vendido</strong></td>
+            <td>Cierre de venta. Ingresas el <strong>Precio Venta Final ($)</strong>, seleccionas al <strong>Contacto Comprador</strong> y puedes elegir (opcional) en qué cuenta entra el dinero. El sistema calcula la utilidad neta, libera el capital invertido de los socios y suma el carro al mes actual en Finanzas.</td>
+          </tr>
+          <tr>
+            <td><strong>Anulado</strong></td>
+            <td>Si un negocio se cayó o se creó por error y ya había movido dinero, al pulsar el botón rojo <span class="ui-btn ui-btn-red">✕</span> el carro <strong>no se borra del historial</strong>: pasa a <strong>ANULADO</strong> y el sistema te pregunta si deseas <strong>devolver automáticamente el dinero a la cuenta de origen</strong>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- MOCKUP CHECKLIST DOCUMENTAL Y ALERTA DE PRENDA -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 108" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="10" width="305" height="88" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+          <text x="22" y="27" fill="#93c5fd" font-size="9" font-weight="800" font-family="Segoe UI, Arial">① Checklist Documental en la Tarjeta</text>
+          <rect x="22" y="36" width="130" height="22" rx="5" fill="rgba(16,185,129,0.2)" stroke="#10b981"/>
+          <text x="87" y="50" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">SOAT: Vigente (180 días)</text>
+          <rect x="160" y="36" width="142" height="22" rx="5" fill="rgba(245,158,11,0.22)" stroke="#f59e0b"/>
+          <text x="231" y="50" text-anchor="middle" fill="#fde68a" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Tecno: Vence en 18 días</text>
+          <rect x="22" y="65" width="150" height="22" rx="5" fill="rgba(59,130,246,0.22)" stroke="#60a5fa"/>
+          <text x="97" y="79" text-anchor="middle" fill="#bfdbfe" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial">Asegurado (2027-03-15)</text>
+
+          <rect x="330" y="10" width="310" height="88" rx="8" fill="rgba(239,68,68,0.14)" stroke="#ef4444" stroke-width="1.5"/>
+          <text x="342" y="27" fill="#fca5a5" font-size="9" font-weight="800" font-family="Segoe UI, Arial">② Alerta de Prenda Activa</text>
+          <rect x="342" y="36" width="286" height="24" rx="5" fill="rgba(239,68,68,0.28)" stroke="#f87171"/>
+          <text x="485" y="51" text-anchor="middle" fill="#fee2e2" font-size="9" font-weight="800" font-family="Segoe UI, Arial">⚠️ PRENDA: Bancolombia</text>
+          <text x="342" y="76" fill="#fecaca" font-size="8.3" font-family="Segoe UI, Arial">Al intentar pasar a VENDIDO, la app bloquea el cierre</text>
+          <text x="342" y="88" fill="#fecaca" font-size="8.3" font-family="Segoe UI, Arial">hasta que confirmes que la prenda ya fue levantada.</text>
+        </svg>
+        <div class="visual-caption">Control visual de documentos vencidos/próximos a vencer y candado de seguridad para vehículos con Prenda</div>
+      </div>
+
+      <div class="box-warn">
+        <div class="box-warn-title">⚠️ ¿Cómo activar y quitar la Alerta de Prenda?</div>
+        <p>
+          Al crear o editar el carro, marca la casilla <strong>⚠️ ¿Tiene Prenda?</strong> y escribe el banco o financiera (ej. <em>Bancolombia, Finandina, Santander</em>).
+          Cuando vayas a cambiar el carro a <strong>VENDIDO</strong>, la app te preguntará obligatoriamente si ya se levantó la prenda; si respondes que sí, la desmarca y te deja cerrar la venta con tranquilidad.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 4: Inventario de Vehículos</span>
+      <span class="page-num-pill">Página 6 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 7: CAPÍTULO 4 (PARTE 2) — SOCIOS EN INVENTARIO Y GASTOS DE TRASPASO
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>4. Módulo de Inventario (Socios, Validador y Traspaso)</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">4B</div>
+        <div>
+          <h2>Socios Operativos, Validador y Gastos de Traspaso (Cliente)</h2>
+          <p>Cómo armar un negocio compartido y generar la liquidación oficial de traspaso para el comprador</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>🤝 Negocios Compartidos (Socios Operativos)</h4>
+          <p>Al pasar un carro a <strong>ALISTAMIENTO</strong>, ningún socio viene seleccionado por defecto (el negocio puede ser 100% tuyo). Si vas en sociedad con <strong>Henry Cuellar</strong>, <strong>Adriana Ángel</strong> o un inversionista, pulsa <span class="ui-btn ui-btn-blue">+ Agregar Socio</span>:</p>
+          <ul style="margin-top:4px;">
+            <li>Solo eliges al socio y su <strong>% de participación</strong> (ej. 50%).</li>
+            <li>La app <strong>calcula automáticamente el capital en pesos</strong> a partir del Precio de Compra.</li>
+            <li>El carro aparecerá automáticamente en la sesión independiente de ese socio.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>🛡️ Elegir al Validador / Liquidador</h4>
+          <p>Apenas agregas un socio operativo al negocio, aparece el recuadro azul <strong>Validador de gastos y negocio</strong> para elegir quién aprueba las cuentas de ese vehículo (Carlos, Henry o Adriana):</p>
+          <ul style="margin-top:4px;">
+            <li>Si el <strong>Validador</strong> sube un gasto → entra <strong>APROBADO</strong> de inmediato.</li>
+            <li>Si <strong>otro socio</strong> sube un gasto → queda en <strong>PENDIENTE</strong> hasta que el Validador lo apruebe o rechace.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sub-title">📄 Hoja de "Gastos de Traspaso (Cliente)" — Paso a Paso</div>
+      <p class="intro-p">
+        En cada tarjeta del Inventario tienes el botón <span class="ui-btn">Gastos de Traspaso (Cliente)</span> (y al lado el botón <span class="ui-btn">Ver Peritaje</span> para vista previa rápida).
+        Esta hoja es independiente de la liquidación interna de socios y está pensada para <strong>entregar y firmar con el cliente comprador</strong>:
+      </p>
+
+      <!-- MOCKUP SVG DE GASTOS DE TRASPASO -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 156" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="8" width="630" height="140" rx="8" fill="#0f172a" stroke="#334155"/>
+          <text x="22" y="25" fill="#38bdf8" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">GASTOS DE TRASPASO (CLIENTE) — Mazda CX-30 2023 (KLP842)</text>
+
+          <!-- Encabezado tabla -->
+          <rect x="22" y="33" width="606" height="20" rx="4" fill="#1e293b"/>
+          <text x="32" y="46" fill="#cbd5e1" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">① CONCEPTO (15 conceptos oficiales)</text>
+          <text x="370" y="46" fill="#fcd34d" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">VENDEDOR ($)</text>
+          <text x="510" y="46" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">COMPRADOR ($)</text>
+
+          <!-- Filas ejemplo -->
+          <text x="32" y="66" fill="#e2e8f0" font-size="8.5" font-family="Segoe UI, Arial">Retefuente (1%) • Derechos de Traspaso • Revisión DIJIN</text>
+          <text x="370" y="66" fill="#fde68a" font-size="8.5" font-family="Segoe UI, Arial">$ 650.000</text>
+          <text x="510" y="66" fill="#bae6fd" font-size="8.5" font-family="Segoe UI, Arial">$ 420.000</text>
+
+          <text x="32" y="82" fill="#e2e8f0" font-size="8.5" font-family="Segoe UI, Arial">Certificado Tradición • Levantamiento Prenda • Impuestos • Honorarios...</text>
+          <text x="370" y="82" fill="#fde68a" font-size="8.5" font-family="Segoe UI, Arial">$ 280.000</text>
+          <text x="510" y="82" fill="#bae6fd" font-size="8.5" font-family="Segoe UI, Arial">$ 180.000</text>
+
+          <!-- Fila totales -->
+          <rect x="22" y="90" width="606" height="20" rx="4" fill="rgba(59,130,246,0.18)"/>
+          <text x="32" y="103" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">TOTALES AUTOMÁTICOS</text>
+          <text x="370" y="103" fill="#fcd34d" font-size="8.8" font-weight="800" font-family="Segoe UI, Arial">$ 930.000</text>
+          <text x="510" y="103" fill="#38bdf8" font-size="8.8" font-weight="800" font-family="Segoe UI, Arial">$ 600.000</text>
+
+          <!-- Casilla automática + botones -->
+          <rect x="22" y="117" width="372" height="22" rx="5" fill="rgba(245,158,11,0.16)" stroke="#f59e0b"/>
+          <text x="30" y="131" fill="#fde68a" font-size="8" font-weight="700" font-family="Segoe UI, Arial">② ☑ Agregar gastos asumidos por Cartech (Total Vendedor) a los gastos del vehículo</text>
+
+          <rect x="404" y="117" width="112" height="22" rx="5" fill="#059669"/>
+          <text x="460" y="131" text-anchor="middle" fill="#fff" font-size="8" font-weight="800" font-family="Segoe UI, Arial">③ Imprimir / PDF Cliente</text>
+
+          <rect x="522" y="117" width="106" height="22" rx="5" fill="#1d4ed8"/>
+          <text x="575" y="131" text-anchor="middle" fill="#fff" font-size="8" font-weight="800" font-family="Segoe UI, Arial">Guardar Hoja</text>
+        </svg>
+        <div class="visual-caption">Hoja de Gastos de Traspaso: calcula Retefuente, divide Vendedor vs. Comprador y suma el Total Final a Cancelar por el cliente</div>
+      </div>
+
+      <div class="box-click">
+        <div class="box-click-title">👆 ¿Qué pasa cuando marcas la casilla (②) y guardas?</div>
+        <p>
+          La app toma el <strong>Total Vendedor</strong> (los costos de traspaso que asumió Cartech) y <strong>lo registra automáticamente como un gasto del vehículo</strong> para que no tengas que digitarlo dos veces.
+          Luego, al pulsar <span class="ui-btn ui-btn-green">Imprimir / PDF Cliente</span> (③), se genera el documento formal con el <strong>Precio del Vehículo + Gastos Comprador = Total Final a Cancelar</strong> y líneas de firma para Vendedor y Comprador.
+        </p>
+      </div>
+
+      <div class="box-example">
+        <div class="box-example-title">✅ Ejemplo práctico paso a paso</div>
+        <p>
+          Vendes una camioneta en <strong>$85.000.000</strong>. Abres <em>Gastos de Traspaso (Cliente)</em>, anotas los valores de Retefuente (1%), Derechos, DIJIN y Tradición.
+          La tabla suma <strong>$930.000</strong> para Cartech (Vendedor) y <strong>$600.000</strong> para el Comprador. En pantalla y en el PDF aparece claro:
+          <em>Total a cancelar por el cliente: $85.600.000</em>. Marcas la casilla amarilla, guardas, e imprimes el PDF para firma en la entrega.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 4: Socios y Traspasos</span>
+      <span class="page-num-pill">Página 7 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 8: CAPÍTULO 5 (PARTE 1) — LIQUIDEZ, CUENTAS Y APROBACIÓN DE GASTOS
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>5. Finanzas, Liquidez y Validación de Gastos (Parte 1 de 2)</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">5</div>
+        <div>
+          <h2>Liquidez, Gastos Propios y Aprobación de Gastos de Vehículo</h2>
+          <p>Cómo cuadrar tus bancos y caja, y cómo funciona el candado de aprobación en negocios compartidos</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>🏦 Liquidez y Cuentas (Bancolombia, Nu, Efectivo)</h4>
+          <p>En el módulo <strong>Liquidez y Gastos</strong> creas tus ubicaciones de dinero libre con <span class="ui-btn ui-btn-green">+ Nueva Cuenta</span>:</p>
+          <ul style="margin-top:4px;">
+            <li>Cada vez que compras un carro, pagas un gasto o registras un gasto propio eligiendo esa cuenta, <strong>el saldo se descuenta solo</strong>.</li>
+            <li>Si haces un arqueo real en tu banco y necesitas corregir el número, usa el botón <span class="ui-btn">Ajustar saldo manual</span> en esa tarjeta.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>🧾 Gastos Propios del Negocio</h4>
+          <p>Son los gastos generales que <strong>no pertenecen a un carro en particular</strong> (<em>Arriendo / Local, Publicidad / Redes, Transporte / Combustible, Servicios / Internet, Personal, Impuestos</em>).</p>
+          <p style="margin-top:4px;">Pulsa <span class="ui-btn ui-btn-blue">+ Registrar Gasto</span>, elige la categoría y la cuenta de donde salió el dinero. Puedes filtrar por mes y categoría para ver cuánto gasta la operación.</p>
+        </div>
+      </div>
+
+      <div class="sub-title">🛡️ Sistema de Aprobación de Gastos de Vehículo (Negocios Compartidos)</div>
+      <p class="intro-p">
+        Para cargar un gasto a un carro (latonería, lavado, aceite, repuestos, traspaso), pulsa el botón azul <span class="ui-btn ui-btn-blue">Gastos</span> en Inventario o en Finanzas.
+        Si el carro es compartido con socios operativos, el sistema aplica automáticamente esta regla de transparencia:
+      </p>
+
+      <!-- DIAGRAMA SVG DE FLUJO DE APROBACIÓN DE GASTOS -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 164" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- Inicio -->
+          <rect x="14" y="54" width="142" height="54" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="85" y="75" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">① Alguien registra</text>
+          <text x="85" y="90" text-anchor="middle" fill="#fff" font-size="9" font-family="Segoe UI, Arial">un gasto del carro</text>
+
+          <!-- Flechas bifurcación -->
+          <path d="M158 70 L204 36" stroke="#34d399" stroke-width="2"/>
+          <polygon points="202,32 211,33 206,40" fill="#34d399"/>
+
+          <path d="M158 92 L204 124" stroke="#fbbf24" stroke-width="2"/>
+          <polygon points="206,120 211,127 202,128" fill="#fbbf24"/>
+
+          <!-- Rama superior: ES EL VALIDADOR -->
+          <rect x="214" y="10" width="424" height="52" rx="8" fill="rgba(16,185,129,0.16)" stroke="#10b981" stroke-width="1.5"/>
+          <text x="226" y="29" fill="#6ee7b7" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">② Si lo sube el VALIDADOR elegido (o el carro es 100% propio):</text>
+          <text x="226" y="46" fill="#e2e8f0" font-size="8.8" font-family="Segoe UI, Arial">Entra en estado APROBADO de inmediato → Suma al costo del carro y descuenta de la cuenta.</text>
+
+          <!-- Rama inferior: OTRO SOCIO -->
+          <rect x="214" y="88" width="212" height="64" rx="8" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1.5"/>
+          <text x="226" y="106" fill="#fde68a" font-size="9.2" font-weight="800" font-family="Segoe UI, Arial">③ Si lo sube OTRO SOCIO:</text>
+          <text x="226" y="121" fill="#fff" font-size="8.5" font-family="Segoe UI, Arial">Queda en estado PENDIENTE.</text>
+          <text x="226" y="135" fill="#cbd5e1" font-size="8" font-family="Segoe UI, Arial">NO suma al costo ni descuenta plata todavía.</text>
+
+          <path d="M428 120 L452 120" stroke="#fbbf24" stroke-width="2"/>
+          <polygon points="452,116 460,120 452,124" fill="#fbbf24"/>
+
+          <!-- Decisión Validador -->
+          <rect x="462" y="88" width="176" height="64" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.5"/>
+          <text x="550" y="106" text-anchor="middle" fill="#93c5fd" font-size="9" font-weight="800" font-family="Segoe UI, Arial">④ El Validador revisa</text>
+          <rect x="474" y="116" width="72" height="24" rx="5" fill="#059669"/>
+          <text x="510" y="131" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">✓ Aprobar</text>
+          <rect x="554" y="116" width="72" height="24" rx="5" fill="#dc2626"/>
+          <text x="590" y="131" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">✕ Rechazar</text>
+        </svg>
+        <div class="visual-caption">Diagrama de control de gastos: ningún gasto de un tercero altera las cuentas sin el visto bueno del Validador</div>
+      </div>
+
+      <div class="box-click">
+        <div class="box-click-title">👆 ¿Qué pasa cuando el Validador pulsa "Aprobar" o "Rechazar"?</div>
+        <ul>
+          <li>Si pulsa <span class="ui-btn ui-btn-green">Aprobar</span>: El gasto pasa a <strong>APROBADO</strong>, se suma al costo total del vehículo y descuenta el dinero de la cuenta indicada.</li>
+          <li>Si pulsa <span class="ui-btn ui-btn-red">Rechazar</span>: Queda marcado como <strong>RECHAZADO</strong> en el historial (no se suma al carro ni toca ninguna cuenta), dejando constancia clara de por qué no se aprobó.</li>
+        </ul>
+      </div>
+
+      <div class="box-example">
+        <div class="box-example-title">✅ Ejemplo práctico paso a paso</div>
+        <p>
+          Carlos y Henry compran un carro 50/50 y eligen a <strong>Carlos</strong> como Validador. Henry lleva el carro a latonería y desde su celular sube un gasto por <strong>$450.000</strong>.
+          En el Inventario aparece el aviso <em>Gastos (1 pend.)</em>. Carlos entra, verifica la factura y pulsa <strong>Aprobar</strong>: en ese instante los $450.000 se suman al costo real del carro y actualizan la utilidad proyectada de ambos.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 5: Liquidez y Aprobación de Gastos</span>
+      <span class="page-num-pill">Página 8 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 9: CAPÍTULO 5 (PARTE 2) — PANEL DE FINANZAS Y SOCIOS
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>5. Finanzas y Socios (Parte 2 de 2)</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">5B</div>
+        <div>
+          <h2>Panel de Finanzas, Socios y Hoja de Liquidación Interna</h2>
+          <p>Capital Base, Disponible, Ganancias por Pagar, Historial Mensual y acta de liquidación en PDF</p>
+        </div>
+      </div>
+
+      <p class="intro-p">
+        El módulo <strong>Finanzas y Socios</strong> concentra toda la fotografía financiera del negocio en tiempo real.
+        Para que las cuentas nunca se enreden, la plataforma separa claramente el <strong>Capital</strong> (la plata invertida) de las <strong>Ganancias</strong> (la utilidad que deja cada venta).
+      </p>
+
+      <table class="ed-table">
+        <thead>
+          <tr><th style="width:28%;">Indicador / Botón</th><th>Cómo funciona en tu día a día</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Capital Base Total</strong><br/><em>(Inversionistas)</em></td>
+            <td>Es el monto total que un socio inversionista tiene asignado para trabajar con Cartech (ej. <strong>$40.000.000</strong>). Este número nunca cambia solo por comprar o vender carros; solo sube o baja si usas el botón <span class="ui-btn">± Base</span> (Aumento o Retiro de Capital Base).</td>
+          </tr>
+          <tr>
+            <td><strong>Invertido Activo vs. Capital Disponible</strong></td>
+            <td>Cuando usas $25.000.000 de ese socio en un carro activo, su <em>Invertido</em> sube a $25.000.000 y su <em>Disponible</em> baja a $15.000.000. Apenas el carro se marca <strong>VENDIDO</strong>, esos $25.000.000 regresan solos a su <strong>Disponible</strong> ($40.000.000) listos para otro negocio.</td>
+          </tr>
+          <tr>
+            <td><strong>Ganancias por Pagar y botón Liquidar</strong></td>
+            <td>La utilidad que gana el socio en cada carro vendido se acumula aparte en <strong>Ganancias por Pagar</strong>. Cuando le transfieres sus utilidades, pulsas <span class="ui-btn ui-btn-green">Liquidar</span>, eliges opcionalmente si ese pago sale de una de tus cuentas y pulsas <strong>Marcar Ganancia como Pagada</strong>. Cuando llega a $0, el botón se bloquea solo para evitar pagos dobles.</td>
+          </tr>
+          <tr>
+            <td><strong>Ganancias del Mes e Historial Mensual</strong></td>
+            <td>Las tarjetas superiores muestran únicamente las ganancias del <strong>mes actual</strong> (puedes volver rápido con <span class="ui-btn">Mes Actual</span>). Todos los meses anteriores quedan guardados en la tabla <strong>Historial Mensual de Ganancias Netas</strong> para consultarlos cuando quieras.</td>
+          </tr>
+          <tr>
+            <td><strong>Botón "Liquidación PDF"</strong></td>
+            <td>En la tabla inferior <em>Liquidación Financiera por Vehículo</em>, cada carro tiene el botón azul <span class="ui-btn ui-btn-blue">Liquidación PDF</span>. Genera la <strong>Hoja Oficial de Liquidación Interna</strong> con precio de compra, lista de gastos aprobados, precio de venta, utilidad neta, devolución de capital y lo que recibe cada socio, con espacios de firma.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="box-example">
+        <div class="box-example-title">✅ Ejemplo práctico completo de cómo cuadran las cuentas</div>
+        <ol>
+          <li>Pedro es inversionista con un <strong>Capital Base de $40.000.000</strong>.</li>
+          <li>Se compra un vehículo en <strong>$30.000.000</strong> con capital de Pedro (50% de utilidad para cada uno) y se aprueban <strong>$2.000.000</strong> en gastos pagados por Carlos. Costo total: <strong>$32.000.000</strong>.</li>
+          <li>Mientras el carro está en <em>Alistamiento</em> o <em>Publicado</em>, Pedro ve: <em>Base $40M • Invertido $30M • Disponible $10M</em>.</li>
+          <li>El carro se vende en <strong>$38.000.000</strong>. Utilidad neta: <strong>$6.000.000</strong> ($3.000.000 para Carlos y $3.000.000 para Pedro).</li>
+          <li>Automáticamente: el <em>Disponible</em> de Pedro vuelve a <strong>$40.000.000</strong>, sus <em>Ganancias por Pagar</em> suben a <strong>$3.000.000</strong>, y puedes imprimir la <strong>Liquidación PDF</strong> para enviársela por WhatsApp junto con el soporte de pago.</li>
+        </ol>
+      </div>
+
+      <div class="box-warn">
+        <div class="box-warn-title">⚠️ Diferencia entre los dos PDFs de cierre</div>
+        <p>
+          • <strong>Gastos de Traspaso (Cliente)</strong> (en Inventario): es para el <strong>comprador final</strong>. NO muestra tu precio de compra ni tus ganancias.<br/>
+          • <strong>Liquidación PDF</strong> (en Finanzas y Socios): es <strong>documento interno</strong> entre Carlos y los socios. Muestra compra, gastos y reparto de utilidades.
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 5: Finanzas y Socios</span>
+      <span class="page-num-pill">Página 9 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 10: CAPÍTULO 6 — DIRECTORIO MAESTRO E INFORMES 360°
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>6. Directorio Maestro, Etiquetas e Informes 360°</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">6</div>
+        <div>
+          <h2>Módulo de Directorio Maestro e Informes 360°</h2>
+          <p>Una sola agenda ordenada sin personas repetidas y reportes a la medida en PDF y Excel</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>📇 Base Única con Etiquetas Múltiples</h4>
+          <p>En <strong>Directorio</strong> viven todas las personas y empresas del negocio. Una misma persona puede tener <strong>varias etiquetas a la vez</strong> sin crearla dos veces:</p>
+          <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:4px;">
+            <span class="ui-btn ui-btn-blue">Cliente Final</span>
+            <span class="ui-btn ui-btn-amber">Comerciante</span>
+            <span class="ui-btn">Taller</span>
+            <span class="ui-btn ui-btn-green">Inversionista</span>
+            <span class="ui-btn" style="background:#6d28d9; border-color:#8b5cf6;">Socio de Negocio</span>
+          </div>
+          <p style="margin-top:6px;">Si intentas crear a alguien con un <strong>nombre o teléfono que ya existe</strong>, la app te bloquea el duplicado y te ofrece abrir su ficha para agregarle la nueva etiqueta.</p>
+        </div>
+        <div class="card">
+          <h4>⚡ Botón "+ Crear rápido" en toda la app</h4>
+          <p>No tienes que salirte de <em>Prospectos, Peritajes o Inventario</em> para registrar a alguien nuevo.</p>
+          <p style="margin-top:5px;">Al lado de cada lista de contactos verás el botón <span class="ui-btn">+ Crear rápido</span>: llenas nombre, teléfono y etiqueta, pulsas <strong>Guardar y Enlazar</strong>, y queda guardado en el Directorio y seleccionado automáticamente en tu formulario.</p>
+        </div>
+      </div>
+
+      <!-- MOCKUP DE INFORME 360 Y GENERADOR CONFIGURABLE -->
+      <div class="visual-frame">
+        <svg viewBox="0 0 650 132" width="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- Izquierda: Informe 360 -->
+          <rect x="10" y="10" width="296" height="112" rx="8" fill="#1e293b" stroke="#8b5cf6" stroke-width="1.4"/>
+          <text x="22" y="28" fill="#ddd6fe" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">① Informe 360° de un Contacto (En Directorio)</text>
+          <text x="22" y="45" fill="#e2e8f0" font-size="8.4" font-family="Segoe UI, Arial">En cada fila del Directorio tienes 2 botones directos:</text>
+          <rect x="22" y="54" width="122" height="24" rx="5" fill="#1d4ed8"/>
+          <text x="83" y="69" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">PDF 360°</text>
+          <rect x="154" y="54" width="136" height="24" rx="5" fill="#059669"/>
+          <text x="222" y="69" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="Segoe UI, Arial">Excel 360°</text>
+          <text x="22" y="96" fill="#cbd5e1" font-size="8.2" font-family="Segoe UI, Arial">Reúne todo lo hecho con esa persona: carros que nos vendió,</text>
+          <text x="22" y="109" fill="#cbd5e1" font-size="8.2" font-family="Segoe UI, Arial">carros que nos compró y negocios compartidos con utilidades.</text>
+
+          <!-- Derecha: Informe Configurable -->
+          <rect x="320" y="10" width="320" height="112" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/>
+          <text x="332" y="28" fill="#93c5fd" font-size="9.5" font-weight="800" font-family="Segoe UI, Arial">② Generador de Informe Configurable</text>
+          <text x="332" y="45" fill="#e2e8f0" font-size="8.4" font-family="Segoe UI, Arial">Disponible en Inventario y Finanzas (botón "Informe Configurable"):</text>
+          <text x="332" y="61" fill="#bae6fd" font-size="8.2" font-family="Segoe UI, Arial">• Rango de fechas (Desde / Hasta)</text>
+          <text x="332" y="74" fill="#bae6fd" font-size="8.2" font-family="Segoe UI, Arial">• Filtrar por un Contacto / Socio específico o Todos</text>
+          <text x="332" y="87" fill="#bae6fd" font-size="8.2" font-family="Segoe UI, Arial">• Estado de vehículos (Todos / Activos / Vendidos)</text>
+          <text x="332" y="100" fill="#bae6fd" font-size="8.2" font-family="Segoe UI, Arial">• Casillas: Resumen, Vehículos, Gastos, Socios → PDF o Excel</text>
+        </svg>
+        <div class="visual-caption">Dos formas rápidas de sacar reportes ejecutivos: historial completo de una persona (360°) o reporte personalizado con filtros</div>
+      </div>
+
+      <div class="box-click">
+        <div class="box-click-title">👆 ¿Qué pasa si ya existía un contacto repetido de antes?</div>
+        <p>
+          Si en algún momento el Directorio detecta dos fichas con el mismo nombre o teléfono, muestra una <strong>banda amarilla arriba de la tabla</strong>
+          con un botón de un solo clic para <strong>fusionarlos</strong>: une sus etiquetas y pasa todos sus carros, peritajes y movimientos a una sola ficha limpia sin perder ningún dato.
+        </p>
+      </div>
+
+      <div class="box-example">
+        <div class="box-example-title">✅ Ejemplo práctico paso a paso</div>
+        <p>
+          Quieres mostrarle a <strong>Adriana Ángel</strong> el resumen de todos los negocios hechos juntos en el primer trimestre del año.
+          Abres <em>Finanzas y Socios</em> → pulsas <span class="ui-btn">Informe Configurable</span> → eliges las fechas (1 de enero al 31 de marzo), seleccionas a <strong>Adriana Ángel</strong>,
+          marcas las 4 secciones y haces clic en <strong>Generar PDF</strong> (para enviar por WhatsApp) o <strong>Generar Excel</strong> (para revisar en tabla).
+        </p>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Capítulo 6: Directorio e Informes</span>
+      <span class="page-num-pill">Página 10 de 11</span>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PÁGINA 11: CAPÍTULO 7 — CONFIGURACIÓN, PERMISOS Y REGLAS DE ORO
+       ====================================================================== -->
+  <section class="page">
+    <div class="running-header">
+      <span class="rh-brand">CARTECH AUTOMÓVILES</span>
+      <span>7. Configuración, Permisos, Respaldo y Reglas de Oro</span>
+    </div>
+    <div class="page-body">
+      <div class="chapter-head">
+        <div class="chapter-num">7</div>
+        <div>
+          <h2>Configuración, Permisos y Copias de Seguridad</h2>
+          <p>Administración de usuarios desde la Cuenta Maestra, cambio de contraseña y respaldo en Excel</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h4>🔑 Cuenta Activa y Contraseña</h4>
+          <p>Cualquier usuario puede entrar a <strong>Configuración</strong> para cambiar su propia contraseña (mínimo 6 caracteres) escribiéndola dos veces y pulsando <span class="ui-btn ui-btn-blue">Actualizar Contraseña</span>.</p>
+          <p style="margin-top:6px;">También encontrarás el botón de acceso rápido para abrir este <strong>Manual de Usuario / Ayuda</strong> siempre que lo necesites.</p>
+        </div>
+        <div class="card">
+          <h4>📥 Copia de Seguridad en Excel (.xlsx)</h4>
+          <p>Aunque toda la información se guarda automáticamente en la nube, es una excelente práctica descargar una copia en Excel cada semana o al cierre de mes.</p>
+          <p style="margin-top:6px;">Pulsa <span class="ui-btn ui-btn-green">Exportar Todo a Excel (.xlsx)</span> en <strong>Configuración</strong> (o <span class="ui-btn ui-btn-green">Descargar Excel</span> en Inventario) y guarda el archivo en tu computador.</p>
+        </div>
+      </div>
+
+      <div class="sub-title">👑 Usuarios y Permisos (Solo visible para la Cuenta Maestra)</div>
+      <div class="step-list">
+        <div class="step-item">
+          <div class="step-circle">1</div>
+          <div class="step-text"><strong>Crear un usuario nuevo:</strong> En <em>Configuración → Usuarios y Permisos (Cuenta Maestra)</em>, escribe el <strong>Nombre Completo</strong>, <strong>Correo Electrónico</strong>, una <strong>Contraseña inicial</strong> y elige el <strong>Rol</strong> (<em>Socio de Negocio / Operativo, Inversionista</em> o <em>Cuenta Maestra</em>).</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">2</div>
+          <div class="step-text"><strong>Elegir qué módulos puede ver:</strong> Marca o desmarca las casillas de <em>Inventario, Peritajes, Prospectos, Finanzas, Socios, Directorio y Configuración</em>, y pulsa <span class="ui-btn ui-btn-blue">Crear Usuario</span>.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-circle">3</div>
+          <div class="step-text"><strong>Activar o desactivar accesos al instante:</strong> En la tabla inferior puedes encender o apagar el acceso de cualquier persona o modificar sus módulos autorizados en cualquier momento. Si se desactiva un usuario, no podrá volver a entrar.</div>
+        </div>
+      </div>
+
+      <div class="box-example" style="margin-top:10px; padding:11px 14px;">
+        <div class="box-example-title" style="font-size:11.5px; margin-bottom:6px;">🌟 7 Reglas de Oro para usar Cartech sin errores</div>
+        <ol style="line-height:1.6;">
+          <li><strong>Usa el Buscador Global por Placa</strong> arriba antes de crear un prospecto, peritaje o carro nuevo para saber si ya tiene historial.</li>
+          <li><strong>No crees contactos repetidos:</strong> si la app te avisa que el nombre o teléfono ya existe, abre su ficha y agrégale la etiqueta nueva.</li>
+          <li><strong>En Peritajes, separa texto y dinero:</strong> al frente de cada pieza escribe solo la observación; los costos en pesos van en el bloque amarillo de abajo.</li>
+          <li><strong>Registra cada gasto con su origen real</strong> (cuenta propia o base del socio) para que los saldos de Liquidez y la Liquidación cuadren al peso exacto.</li>
+          <li><strong>En negocios compartidos, revisa los gastos pendientes:</strong> el Validador debe aprobar o rechazar cada gasto subido por otros socios antes de liquidar el carro.</li>
+          <li><strong>Antes de entregar un carro vendido:</strong> confirma el levantamiento de <strong>Prenda</strong> (si tenía) e imprime la hoja de <strong>Gastos de Traspaso (Cliente)</strong> para firma.</li>
+          <li><strong>Descarga tu respaldo en Excel cada fin de mes</strong> y pulsa <span class="ui-btn ui-btn-red">Salir</span> si usaste un computador compartido.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="running-footer">
+      <span>Cartech Automóviles — Manual de Usuario Oficial</span>
+      <span class="page-num-pill">Página 11 de 11</span>
+    </div>
+  </section>
+
+</body>
+</html>
