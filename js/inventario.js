@@ -219,9 +219,80 @@ function updateVehicleValidatorSelectorVisibility(selectedVal = null) {
   if (!sel.value) sel.value = 'CARLOS';
 }
 
+function recalcAutoParticipantCapitals() {
+  const purchasePrice = parseCurrencyInput(document.getElementById('veh-precio-compra')?.value);
+  const ownCapEl = document.getElementById('veh-capital-carlos');
+
+  const invRows = currentVehicleFundingRows.filter((r) => r.role === 'INVERSIONISTA');
+  const bizRows = currentVehicleFundingRows.filter((r) => r.role === 'SOCIO_NEGOCIO');
+  const hasInv = invRows.length > 0;
+  const hasBiz = bizRows.length > 0;
+
+  let carlosCap = purchasePrice;
+  let carlosPct = 100;
+  let summaryTitle = '100% Capital Propio Carlos';
+
+  if (hasInv && !hasBiz) {
+    // Modalidad INVERSIONISTA (v21): 50/50 utilidad; Inversionista(s) aportan el capital (menos lo que Carlos ponga si aplica)
+    const manualCarlos = ownCapEl && ownCapEl.dataset.manualEdited === '1'
+      ? Math.min(purchasePrice, Math.max(0, parseCurrencyInput(ownCapEl.value)))
+      : 0;
+    carlosCap = manualCarlos;
+    carlosPct = 50;
+    const capParaInv = Math.max(0, purchasePrice - carlosCap);
+    const pctEachInv = Number((50 / invRows.length).toFixed(2));
+    const capEachInv = invRows.length > 0 ? Math.round(capParaInv / invRows.length) : 0;
+    invRows.forEach((r) => {
+      r.profit_percentage = pctEachInv;
+      r.capital_amount = capEachInv;
+    });
+    summaryTitle = invRows.length === 1 ? 'Inversionista 50/50' : `Inversionistas (${invRows.length}) 50/50 con Carlos`;
+  } else if (!hasInv && hasBiz) {
+    // Modalidad SOCIO DE NEGOCIO (v21): partes iguales entre Carlos + socios operativos (50/50 si son 2, 33.33% si son 3, etc.)
+    const totalSocios = 1 + bizRows.length;
+    const pctEach = Number((100 / totalSocios).toFixed(2));
+    const capEach = purchasePrice > 0 ? Math.round(purchasePrice / totalSocios) : 0;
+    carlosPct = Number((100 - pctEach * bizRows.length).toFixed(2));
+    carlosCap = purchasePrice > 0 ? Math.max(0, purchasePrice - capEach * bizRows.length) : 0;
+    bizRows.forEach((r) => {
+      r.profit_percentage = pctEach;
+      r.capital_amount = capEach;
+    });
+    summaryTitle = `Negocio entre ${totalSocios} (${pctEach}% c/u)`;
+  } else if (hasInv && hasBiz) {
+    // Modalidad COMBINADO (v21): Inversionista(s) 50% capital y 50% utilidad; la otra mitad se divide entre Carlos + socios operativos
+    const capInvTotal = purchasePrice > 0 ? Math.round(purchasePrice * 0.5) : 0;
+    const capEachInv = Math.round(capInvTotal / invRows.length);
+    const pctEachInv = Number((50 / invRows.length).toFixed(2));
+    invRows.forEach((r) => {
+      r.profit_percentage = pctEachInv;
+      r.capital_amount = capEachInv;
+    });
+
+    const totalNegocio = 1 + bizRows.length;
+    const mitadNegocioCap = Math.max(0, purchasePrice - capEachInv * invRows.length);
+    const capEachBiz = mitadNegocioCap > 0 ? Math.round(mitadNegocioCap / totalNegocio) : 0;
+    const pctEachBiz = Number((50 / totalNegocio).toFixed(2));
+    bizRows.forEach((r) => {
+      r.profit_percentage = pctEachBiz;
+      r.capital_amount = capEachBiz;
+    });
+    carlosPct = Number((50 - pctEachBiz * bizRows.length).toFixed(2));
+    carlosCap = Math.max(0, mitadNegocioCap - capEachBiz * bizRows.length);
+    summaryTitle = `Combinado: Inv. 50% + Negocio entre ${totalNegocio} (${pctEachBiz}% c/u)`;
+  }
+
+  if (ownCapEl && (!hasInv || hasBiz || ownCapEl.dataset.manualEdited !== '1')) {
+    ownCapEl.value = formatNumberWithDots(carlosCap);
+  }
+
+  return { purchasePrice, carlosCap, carlosPct, summaryTitle };
+}
+
 function renderVehicleFundingRows() {
   const container = document.getElementById('veh-partner-funding-rows');
   if (!container) return;
+  const calc = recalcAutoParticipantCapitals();
   const cap = calculateGlobalCapitalBreakdown();
   const allPartners = getPartnerContacts();
   const operationalPartners = (State.contacts || []).filter((c) => isAllowedOperationalBusinessPartner(c));
@@ -232,7 +303,7 @@ function renderVehicleFundingRows() {
     return;
   }
 
-  container.innerHTML = currentVehicleFundingRows
+  const rowsHtml = currentVehicleFundingRows
     .map((row, idx) => {
       const isBiz = row.role === 'SOCIO_NEGOCIO';
       // Restricción estricta: Socios de Negocio operativos SOLO Henry Cuellar y Adriana Ángel
@@ -250,8 +321,13 @@ function renderVehicleFundingRows() {
           })
           .join('');
 
+      const autoBadge =
+        calc.purchasePrice > 0
+          ? `<strong style="color:#34d399;">${row.profit_percentage}%</strong> <span style="color:#cbd5e1;">• Aporte: <strong>${formatCOP(row.capital_amount)}</strong></span>`
+          : `<strong style="color:#38bdf8;">${row.profit_percentage}%</strong> <span style="color:var(--text-muted); font-size:11px;">(Aporte automático al ingresar Valor de Compra)</span>`;
+
       return `
-        <div style="display:grid; grid-template-columns: 1fr 1.8fr 1fr 0.7fr auto; gap:8px; align-items:end; background:rgba(2,6,23,0.45); padding:8px; border-radius:8px; border:1px solid var(--border-color);">
+        <div style="display:grid; grid-template-columns: 1.1fr 1.6fr 1.6fr auto; gap:8px; align-items:end; background:rgba(2,6,23,0.45); padding:8px; border-radius:8px; border:1px solid var(--border-color);">
           <div class="form-group" style="margin:0;"><label style="font-size:11px;">Rol</label>
             <select onchange="updateVehicleFundingRow(${idx}, 'role', this.value)">
               <option value="INVERSIONISTA" ${!isBiz ? 'selected' : ''}>Inversionista</option>
@@ -259,48 +335,36 @@ function renderVehicleFundingRows() {
             </select>
           </div>
           <div class="form-group" style="margin:0;"><label style="font-size:11px;">Socio</label><select onchange="updateVehicleFundingRow(${idx}, 'contact_id', this.value)">${opts}</select></div>
-          <div class="form-group" style="margin:0;"><label style="font-size:11px;">Capital ($)</label><input type="text" inputmode="numeric" value="${row.capital_amount ? formatNumberWithDots(row.capital_amount) : ''}" oninput="formatCurrencyInput(this); updateVehicleFundingRow(${idx}, 'capital_amount', parseCurrencyInput(this.value))" /></div>
-          <div class="form-group" style="margin:0;"><label style="font-size:11px;">% Util.</label><input type="number" min="0" max="100" step="0.5" value="${row.profit_percentage ?? 50}" oninput="updateVehicleFundingRow(${idx}, 'profit_percentage', Number(this.value) || 0)" /></div>
-          <button type="button" class="btn btn-danger-ghost btn-sm" onclick="removeVehicleFundingRow(${idx})">✕</button>
+          <div class="form-group" style="margin:0;">
+            <label style="font-size:11px;">Participación Automática</label>
+            <div style="padding:8px 10px; border-radius:6px; background:rgba(15,23,42,0.8); border:1px solid rgba(56,189,248,0.28); font-size:12px;">
+              ${autoBadge}
+            </div>
+          </div>
+          <button type="button" class="btn btn-danger-ghost btn-sm" onclick="removeVehicleFundingRow(${idx})" title="Quitar socio">✕</button>
         </div>
       `;
     })
     .join('');
 
+  const summaryHtml = `
+    <div style="padding:8px 10px; border-radius:8px; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+      <span>📊 <strong>${escapeHtml(calc.summaryTitle)}</strong></span>
+      <span>Carlos: <strong>${calc.carlosPct}%</strong>${calc.purchasePrice > 0 ? ` (${formatCOP(calc.carlosCap)})` : ''}</span>
+    </div>
+  `;
+
+  container.innerHTML = rowsHtml + summaryHtml;
   updateVehicleValidatorSelectorVisibility();
 }
 
-function recalcAutoParticipantCapitals() {
-  const purchasePrice = parseCurrencyInput(document.getElementById('veh-precio-compra')?.value);
-  if (purchasePrice <= 0 || currentVehicleFundingRows.length === 0) return;
-
-  let sumSociosCap = 0;
-  currentVehicleFundingRows.forEach((r) => {
-    if (!r.manualCap) {
-      const pct = Math.max(0, Number(r.profit_percentage) || 0);
-      r.capital_amount = Math.round(purchasePrice * (pct / 100));
-    }
-    sumSociosCap += Number(r.capital_amount) || 0;
-  });
-
-  const ownCapEl = document.getElementById('veh-capital-carlos');
-  if (ownCapEl && !ownCapEl.dataset.manualEdited) {
-    const remaining = Math.max(0, purchasePrice - sumSociosCap);
-    ownCapEl.value = formatNumberWithDots(remaining);
-  }
-}
-
 function addVehicleFundingRow() {
-  const count = currentVehicleFundingRows.length + 1;
-  const defaultPct = count === 1 ? 50 : Number((50 / count).toFixed(1));
-  currentVehicleFundingRows.push({ contact_id: '', role: 'INVERSIONISTA', capital_amount: 0, profit_percentage: defaultPct, manualPct: false, manualCap: false });
-  recalcAutoParticipantCapitals();
+  currentVehicleFundingRows.push({ contact_id: '', role: 'SOCIO_NEGOCIO', capital_amount: 0, profit_percentage: 50 });
   renderVehicleFundingRows();
 }
 
 function removeVehicleFundingRow(idx) {
   currentVehicleFundingRows.splice(idx, 1);
-  recalcAutoParticipantCapitals();
   renderVehicleFundingRows();
 }
 
@@ -313,36 +377,12 @@ function updateVehicleFundingRow(idx, field, val) {
     return;
   }
   if (field === 'contact_id') {
-    updateVehicleValidatorSelectorVisibility();
-  }
-  if (field === 'profit_percentage') {
-    currentVehicleFundingRows[idx].manualPct = true;
-    currentVehicleFundingRows[idx].manualCap = false;
-    recalcAutoParticipantCapitals();
     renderVehicleFundingRows();
-    return;
-  }
-  if (field === 'capital_amount') {
-    currentVehicleFundingRows[idx].manualCap = true;
-    recalcProportionalFundingPcts();
-    const pctInputs = document.querySelectorAll('#veh-partner-funding-rows input[type="number"]');
-    currentVehicleFundingRows.forEach((r, i) => {
-      if (pctInputs[i]) pctInputs[i].value = r.profit_percentage;
-    });
   }
 }
 
 function recalcProportionalFundingPcts() {
-  const ownCap = parseCurrencyInput(document.getElementById('veh-capital-carlos')?.value);
-  if (ownCap !== 0 || currentVehicleFundingRows.length === 0) return;
-  if (currentVehicleFundingRows.some((r) => r.manualPct)) return;
-  const totalSocios = currentVehicleFundingRows.reduce((a, r) => a + (Number(r.capital_amount) || 0), 0);
-  currentVehicleFundingRows.forEach((r) => {
-    r.profit_percentage =
-      totalSocios > 0
-        ? Number((((Number(r.capital_amount) || 0) / totalSocios) * 50).toFixed(2))
-        : Number((50 / currentVehicleFundingRows.length).toFixed(2));
-  });
+  renderVehicleFundingRows();
 }
 
 function openVehicleModal(vehId = null, prefill = null) {
@@ -445,6 +485,7 @@ async function saveVehicle(event) {
   const seller_contact_id = sanitizeNullableUuid(document.getElementById('veh-seller-contact-id').value);
   const buyer_contact_id = sanitizeNullableUuid(document.getElementById('veh-buyer-contact-id').value);
 
+  recalcAutoParticipantCapitals();
   const purchase_price = parseCurrencyInput(document.getElementById('veh-precio-compra').value);
   const own_capital = parseCurrencyInput(document.getElementById('veh-capital-carlos').value);
   const published_price = parseCurrencyInput(document.getElementById('veh-precio-publicado').value);
