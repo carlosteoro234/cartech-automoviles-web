@@ -95,6 +95,57 @@ function normalizePhoneKey(phone) {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+function normalizeNameKey(name) {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const ALLOWED_OPERATIONAL_BUSINESS_PARTNERS = ['henry cuellar', 'adriana angel'];
+
+function isAllowedOperationalBusinessPartner(contact) {
+  if (!contact) return false;
+  const norm = normalizeNameKey(contact.name);
+  return ALLOWED_OPERATIONAL_BUSINESS_PARTNERS.includes(norm);
+}
+
+function findDuplicateContact(name, phone, excludeId = null) {
+  const normName = normalizeNameKey(name);
+  const normPhone = normalizePhoneKey(phone);
+  return (State.contacts || []).find((c) => {
+    if (excludeId && c.id === excludeId) return false;
+    if (normName && normalizeNameKey(c.name) === normName) return true;
+    if (normPhone && normPhone.length >= 7 && normalizePhoneKey(c.phone) === normPhone) return true;
+    return false;
+  }) || null;
+}
+
+function getVehicleValidatorInfo(veh) {
+  if (!veh) return { label: 'Carlos (Cuenta Maestra)', type: 'CARLOS', contactId: null, userId: State.user?.id || null };
+  const logs = (State.audit_logs || []).filter((l) => l.vehicle_id === veh.id && l.action === 'SET_VALIDADOR');
+  if (logs.length > 0 && logs[0].changes?.validator_label) {
+    return {
+      label: logs[0].changes.validator_label,
+      type: logs[0].changes.validator_type || 'CARLOS',
+      contactId: logs[0].changes.validator_contact_id || null,
+      userId: logs[0].changes.validator_user_id || veh.approver_user_id || null
+    };
+  }
+  if (veh.approver_user_id) {
+    const isMe = State.user && veh.approver_user_id === State.user.id;
+    return {
+      label: isMe ? 'Carlos (Cuenta Maestra)' : 'Validador asignado',
+      type: isMe ? 'CARLOS' : 'USER',
+      contactId: null,
+      userId: veh.approver_user_id
+    };
+  }
+  return { label: 'Carlos (Cuenta Maestra)', type: 'CARLOS', contactId: null, userId: State.user?.id || null };
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -356,6 +407,23 @@ async function saveQuickContact(event) {
   const notes = document.getElementById('qc-notes').value.trim();
   const tags = Array.from(document.querySelectorAll('input[name="qc-tag"]:checked')).map((c) => c.value);
   if (!name) return;
+
+  const dupAlert = document.getElementById('qc-duplicate-alert');
+  const dup = findDuplicateContact(name, phone, null);
+  if (dup) {
+    const dupTags = (dup.tags || []).join(', ') || 'Sin etiquetas';
+    if (dupAlert) {
+      dupAlert.style.display = 'flex';
+      dupAlert.innerHTML = `
+        <span>⚠️ Ya existe <strong>${escapeHtml(dup.name)}</strong> (${escapeHtml(dup.phone || 'sin tel.')}) con etiquetas: <strong>[${escapeHtml(dupTags)}]</strong>.</span>
+        <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('modal-quick-contact'); openDirectoryModal('${dup.id}');">Abrir ficha y agregar etiqueta</button>
+      `;
+    } else {
+      showToast(`Contacto duplicado: "${dup.name}" ya existe (${dupTags})`, 'warning');
+    }
+    return;
+  }
+  if (dupAlert) dupAlert.style.display = 'none';
 
   const { data, error } = await sb
     .from('contacts')

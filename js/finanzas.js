@@ -4,9 +4,10 @@
 function calculateVehicleFinancials(veh) {
   if (!veh) return null;
   const participants = (State.vehicle_participants || []).filter((p) => p.vehicle_id === veh.id);
-  const expenses = (State.vehicle_expenses || []).filter(
-    (e) => e.vehicle_id === veh.id && e.approval_status !== 'RECHAZADO'
-  );
+  const allExpenses = (State.vehicle_expenses || []).filter((e) => e.vehicle_id === veh.id);
+  // Solo los gastos APROBADOS suman al costo total y al capital invertido
+  const expenses = allExpenses.filter((e) => e.approval_status === 'APROBADO');
+  const pendingExpenses = allExpenses.filter((e) => e.approval_status === 'PENDIENTE');
 
   const precioCompra = Number(veh.purchase_price) || 0;
   const totalGastos = expenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
@@ -76,7 +77,9 @@ function calculateVehicleFinancials(veh) {
     esVendido,
     esAnulado,
     participants,
-    expenses
+    expenses,
+    allExpenses,
+    pendingExpenses
   };
 }
 
@@ -371,6 +374,41 @@ function renderPartnersSheet() {
               </tr>
             `
             )
+            .join('');
+  }
+
+  // Tabla Financiera por Vehículo (Costo Total, Capital Carlos/Socios y Ganancia Neta — exclusivo de Finanzas y Socios)
+  const vehFinTbody = document.getElementById('socios-vehicles-financial-tbody');
+  if (vehFinTbody) {
+    const activeAndSold = (State.vehicles || []).filter((v) => v.status !== 'ANULADO');
+    vehFinTbody.innerHTML =
+      activeAndSold.length === 0
+        ? `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">Sin vehículos registrados.</td></tr>`
+        : activeAndSold
+            .map((v) => {
+              const fin = calculateVehicleFinancials(v);
+              const valInfo = getVehicleValidatorInfo(v);
+              return `
+                <tr>
+                  <td>
+                    <div style="font-weight:700; color:#f8fafc;">${escapeHtml(v.plate)} — ${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))}</div>
+                    <div style="font-size:11px; color:var(--text-muted);">Validador: ${escapeHtml(valInfo.label)}</div>
+                  </td>
+                  <td><span class="badge ${v.status === 'VENDIDO' ? 'status-vendido' : 'status-publicado'}">${escapeHtml(v.status)}</span></td>
+                  <td style="font-weight:700;">${formatCOP(fin.costoTotal)}</td>
+                  <td style="font-size:12px;">
+                    <div>Carlos: <strong style="color:#38bdf8;">${formatCOP(fin.capitalTotalCarlosEnVehiculo)}</strong></div>
+                    <div>Socios: <strong style="color:#fcd34d;">${formatCOP(fin.capitalTotalSociosEnVehiculo)}</strong></div>
+                  </td>
+                  <td>${formatCOP(fin.precioReferenciaVenta)}</td>
+                  <td style="font-weight:800; color:${fin.gananciaNeta >= 0 ? '#34d399' : '#f87171'};">
+                    <div>${formatCOP(fin.gananciaNeta)}</div>
+                    <div style="font-size:11px; font-weight:600; color:var(--text-muted);">Carlos: ${formatCOP(fin.miGananciaNeta)} • Socios: ${formatCOP(fin.totalPagosSocios)}</div>
+                  </td>
+                  <td><button class="btn btn-outline btn-sm" onclick="openVehicleExpensesModal('${v.id}')">Gastos / Liquidar</button></td>
+                </tr>
+              `;
+            })
             .join('');
   }
 }

@@ -175,8 +175,8 @@
         </div>
         <div class="card-panel">
           <div class="table-responsive">
-            <table>
-              <thead><tr><th>Vehículo / Placa / Prenda</th><th>Estado / Días</th><th>SOAT / Tecno / Seguro</th><th>Vendedor / Comprador</th><th>Compra + Gastos</th><th>Venta / Utilidad</th><th>Acciones</th></tr></thead>
+            <table class="inv-mobile-table">
+              <thead><tr><th>Vehículo / Placa / Prenda</th><th>Estado / Días</th><th>SOAT / Tecno / Seguro</th><th>Vendedor / Comprador</th><th>Precio</th><th>Acciones</th></tr></thead>
               <tbody id="inventory-tbody"></tbody>
             </table>
           </div>
@@ -257,6 +257,7 @@
         <div class="filter-bar">
           <div class="filter-group" style="flex:2;"><label>Buscar Contacto</label><input type="text" id="filter-dir-search" placeholder="Nombre, teléfono, etiqueta o nota..." oninput="renderDirectorySheet()" /></div>
         </div>
+        <div id="dir-duplicates-banner" style="display:none; flex-direction:column; gap:8px; margin-bottom:14px; padding:12px 14px; border-radius:10px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fde68a; font-size:12.5px;"></div>
         <div class="card-panel">
           <div class="card-header"><h3>Contactos Registrados</h3><span id="directorio-count-label" style="font-size:12.5px; color:var(--text-muted);"></span></div>
           <div class="table-responsive">
@@ -302,6 +303,15 @@
             <table>
               <thead><tr><th>Mes / Año</th><th>Vendidos</th><th>Ganancia Carlos</th><th>Ganancia Socios</th><th>Utilidad Total</th><th>Ver</th></tr></thead>
               <tbody id="socios-monthly-history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-panel">
+          <div class="card-header"><h3>Liquidación Financiera por Vehículo (Costo Total, Capital y Utilidades)</h3></div>
+          <div class="table-responsive">
+            <table>
+              <thead><tr><th>Vehículo / Validador</th><th>Estado</th><th>Costo Total</th><th>Capital (Carlos / Socios)</th><th>Precio Venta</th><th>Ganancia Neta y Reparto</th><th>Acciones</th></tr></thead>
+              <tbody id="socios-vehicles-financial-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -406,6 +416,7 @@
     <div class="modal-content" style="max-width: 460px;">
       <div class="modal-header"><h3>+ Crear Contacto Rápido</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-quick-contact')">✕</button></div>
       <form id="form-quick-contact" onsubmit="saveQuickContact(event)" class="modal-body">
+        <div id="qc-duplicate-alert" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:8px 10px; border-radius:8px; font-size:12px;"></div>
         <div class="form-group"><label>Nombre *</label><input type="text" id="qc-name" required placeholder="Nombre completo o empresa" /></div>
         <div class="form-group"><label>Teléfono / WhatsApp</label><input type="text" inputmode="numeric" id="qc-phone" placeholder="310..." oninput="enforcePhoneDigits(this)" /></div>
         <div class="form-group">
@@ -496,10 +507,15 @@
 
           <div style="margin-top:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong style="font-size:12.5px; color:#fcd34d;">Socios Participantes (Inversionistas / Negocio)</strong>
+              <strong style="font-size:12.5px; color:#fcd34d;">Socios Participantes (Inversionistas / Operativos: Henry Cuellar y Adriana Ángel)</strong>
               <button type="button" class="btn btn-primary btn-sm" onclick="addVehicleFundingRow()">+ Agregar Socio</button>
             </div>
             <div id="veh-partner-funding-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div class="form-group" id="group-veh-validator" style="display:none; margin-top:10px; background:rgba(59,130,246,0.1); padding:10px; border-radius:8px; border:1px solid rgba(59,130,246,0.35);">
+              <label style="color:#93c5fd;">🛡️ Validador de gastos y negocio (Obligatorio para negocios compartidos) *</label>
+              <select id="veh-validator-select"></select>
+              <span class="input-hint">Si otro participante registra un gasto, quedará en PENDIENTE hasta que este validador lo apruebe.</span>
+            </div>
           </div>
         </div>
 
@@ -524,6 +540,7 @@
       <div class="modal-header"><h3 id="modal-veh-exp-title">Gastos y Liquidación</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-veh-expenses')">✕</button></div>
       <div class="modal-body">
         <input type="hidden" id="exp-veh-id" />
+        <div id="veh-exp-validator-banner" style="display:none; padding:8px 12px; border-radius:8px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.35); color:#bfdbfe; font-size:12px;"></div>
         <div class="kpi-grid" id="veh-exp-summary-kpis"></div>
         <form onsubmit="addVehicleExpense(event)" style="background:rgba(15,23,42,0.65); padding:12px; border-radius:8px; border:1px solid var(--border-color);">
           <div class="form-grid">
@@ -535,7 +552,7 @@
           </div>
           <div style="display:flex; justify-content:flex-end; margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">+ Añadir Gasto</button></div>
         </form>
-        <div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Origen</th><th>Valor</th><th>✕</th></tr></thead><tbody id="veh-expenses-list-tbody"></tbody></table></div>
+        <div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Origen</th><th>Estado</th><th>Valor</th><th>Acciones</th></tr></thead><tbody id="veh-expenses-list-tbody"></tbody></table></div>
         <div class="split-preview-box" id="veh-exp-final-settlement"></div>
       </div>
       <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-veh-expenses')">Cerrar</button></div>
@@ -549,8 +566,14 @@
       <form id="form-peritaje" onsubmit="saveVehiclePeritaje(event)" class="modal-body">
         <input type="hidden" id="per-id" />
         <input type="hidden" id="per-prospect-link-id" />
+        <input type="hidden" id="per-vehicle-link-id" />
         <div id="peritaje-readonly-banner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fcd34d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">Solo lectura — Registro histórico vinculado al Inventario.</div>
         <div id="per-duplicate-plate-alert" style="display:none; align-items:center; justify-content:space-between; gap:10px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:8px 12px; border-radius:8px; font-size:12.5px;"></div>
+
+        <div class="form-group" id="group-per-source-vehicle" style="background:rgba(59,130,246,0.08); padding:10px; border-radius:8px; border:1px solid rgba(59,130,246,0.3);">
+          <label style="color:#93c5fd;">Seleccionar Vehículo (Prospectos de Compra o Inventario sin peritaje)</label>
+          <select id="per-source-vehicle-select" onchange="onPeritajeSourceVehicleSelected(this.value)"></select>
+        </div>
 
         <div class="form-grid">
           <div class="form-group"><label>Placa *</label><input type="text" id="per-plate" required maxlength="10" oninput="enforceAlphanumericPlate(this); checkDuplicatePlateInPeritajeModal()" placeholder="KLP-842" /></div>
@@ -580,7 +603,20 @@
 
         <div class="peritaje-score-banner" id="peritaje-live-score-banner"></div>
         <div class="peritaje-zones-grid" id="peritaje-detailed-sections-container"></div>
-        <div class="form-group"><label>Observaciones</label><textarea id="per-observaciones" rows="2"></textarea></div>
+
+        <!-- Bloque separado: Costos Estimados de Reparación / Observaciones Económicas -->
+        <div class="section-divider" style="background:rgba(15,23,42,0.65); padding:12px; border-radius:10px; border:1px solid rgba(245,158,11,0.35);">
+          <h4 style="color:#fcd34d;">💵 Costos Estimados de Reparación / Observaciones Económicas</h4>
+          <div class="form-grid">
+            <div class="form-group"><label>Mecánica / Motor ($)</label><input type="text" inputmode="numeric" id="per-cost-mecanica" placeholder="$ 0" oninput="formatCurrencyInput(this); onPeritajeItemChange()" /></div>
+            <div class="form-group"><label>Latonería y Pintura ($)</label><input type="text" inputmode="numeric" id="per-cost-latoneria" placeholder="$ 0" oninput="formatCurrencyInput(this); onPeritajeItemChange()" /></div>
+            <div class="form-group"><label>Llantas / Suspensión ($)</label><input type="text" inputmode="numeric" id="per-cost-llantas" placeholder="$ 0" oninput="formatCurrencyInput(this); onPeritajeItemChange()" /></div>
+            <div class="form-group"><label>Interior / Papeles / Otros ($)</label><input type="text" inputmode="numeric" id="per-cost-otros" placeholder="$ 0" oninput="formatCurrencyInput(this); onPeritajeItemChange()" /></div>
+          </div>
+          <div class="form-group" style="margin-top:8px;"><label>Observaciones Económicas</label><input type="text" id="per-cost-notes" placeholder="Ej: Cotización aproximada de taller, descuento sugerido en compra..." /></div>
+        </div>
+
+        <div class="form-group"><label>Observaciones Técnicas Generales</label><textarea id="per-observaciones" rows="2"></textarea></div>
         <div style="font-size:11px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:8px;">Nota: La presente inspección refleja únicamente el estado del vehículo a la fecha de su realización; no se contemplan ni garantizan fallas futuras.</div>
 
         <div class="modal-footer" style="padding:10px 0 0;"><button type="button" class="btn btn-outline" onclick="closeModal('modal-peritaje')">Cerrar</button><button type="submit" id="btn-peritaje-save" class="btn btn-primary">Guardar Peritaje</button></div>
@@ -623,6 +659,7 @@
       <div class="modal-header"><h3 id="modal-dir-title">Contacto</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-directory-profile')">✕</button></div>
       <form id="form-directory-profile" onsubmit="saveDirectoryProfile(event)" class="modal-body">
         <input type="hidden" id="dir-id" />
+        <div id="dir-duplicate-alert" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:8px 10px; border-radius:8px; font-size:12px;"></div>
         <div class="form-grid">
           <div class="form-group"><label>Nombre *</label><input type="text" id="dir-nombre" required /></div>
           <div class="form-group"><label>Teléfono</label><input type="text" inputmode="numeric" id="dir-telefono" oninput="enforcePhoneDigits(this)" /></div>

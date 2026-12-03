@@ -1721,6 +1721,69 @@ button.btn:disabled {
     pointer-events: none;
     transform: translateX(-50%) translateY(96px);
   }
+
+  /* Inventario responsive en Android: tarjetas compactas sin desbordes horizontales */
+  .inv-mobile-table thead {
+    display: none;
+  }
+  .inv-mobile-table,
+  .inv-mobile-table tbody,
+  .inv-mobile-table tr,
+  .inv-mobile-table td {
+    display: block;
+    width: 100%;
+  }
+  .inv-mobile-table tr.inv-mobile-row {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .inv-mobile-table td {
+    border: none !important;
+    padding: 5px 0 !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    text-align: right;
+  }
+  .inv-mobile-table td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  .inv-mobile-table td[data-label="Vehículo"] {
+    display: block;
+    text-align: left;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+    padding-bottom: 8px !important;
+    margin-bottom: 4px;
+  }
+  .inv-mobile-table td[data-label="Vehículo"]::before,
+  .inv-mobile-table td[data-label="Acciones"]::before {
+    display: none;
+  }
+  .inv-mobile-table td[data-label="Acciones"] {
+    display: block;
+    padding-top: 8px !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+    margin-top: 4px;
+  }
+  .inv-actions-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .inv-actions-wrap .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }
 
 @media (max-width: 600px) {
