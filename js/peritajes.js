@@ -201,16 +201,13 @@ function renderPeritajeSheet() {
           <td>
             <div style="font-weight:800; color:${getScoreBarColor(score)};">${score}%</div>
             ${isInInventory
-              ? `<span class="badge status-alistamiento">Solo lectura (Inventario)</span>`
+              ? `<span class="badge status-alistamiento">En Inventario</span>`
               : `<span class="badge status-vendido">${escapeHtml(insp.status || 'REALIZADO')}</span>`
             }
           </td>
           <td>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${isInInventory
-                ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeModal('${insp.id}', true)">Ver</button>`
-                : `<button class="btn btn-primary btn-sm" onclick="openPeritajeModal('${insp.id}', false)">Editar</button>`
-              }
+              <button class="btn btn-primary btn-sm" onclick="openPeritajeModal('${insp.id}', false)">Editar</button>
               <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${insp.id}')">PDF</button>
             </div>
           </td>
@@ -437,8 +434,7 @@ function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill =
   if (form) form.reset();
 
   const existing = inspectionId ? getInspectionById(inspectionId) : null;
-  const invLinked = existing && (State.vehicles || []).some((v) => v.inspection_id === existing.id);
-  const isReadOnly = Boolean(forceReadOnly || invLinked);
+  const isReadOnly = Boolean(forceReadOnly);
 
   const sourceWrap = document.getElementById('group-per-source-vehicle');
   if (sourceWrap) sourceWrap.style.display = existing || prefill?.vehicleId || prefill?.prospectId ? 'none' : 'flex';
@@ -549,68 +545,38 @@ async function saveVehiclePeritaje(event) {
 }
 
 // ============================================================================
-// VISTA PREVIA RÁPIDA DE PERITAJE PARA INVENTARIO (SIN BOTÓN DE PDF)
+// VISTA PREVIA VISUAL DE LA HOJA FINAL DE PERITAJE PARA INVENTARIO (SOLO LECTURA, SIN PDF)
 // ============================================================================
 function openPeritajeQuickPreviewModal(inspectionId) {
   const insp = getInspectionById(inspectionId);
   if (!insp) return;
-  const d = insp.inspection_data || {};
-  const sc = calculateInspectionScores(d);
-  const obsPiezas = d.observacionesPiezas || {};
 
   const bodyEl = document.getElementById('peritaje-quick-preview-body');
   if (!bodyEl) return;
 
-  const detallesHtml = PERITAJE_ZONES.filter((z) => !(d.pruebaRuta === 'NO' && z.conditionalRuta))
-    .map((z) => {
-      const pct = sc.zonePcts[z.id];
-      const itemsHtml = z.items
-        .map((it) => {
-          const st = d.detalles?.[it.key] || 'OPTIMO';
-          const obs = obsPiezas[it.key] ? ` — <em>${escapeHtml(obsPiezas[it.key])}</em>` : '';
-          return `<div style="font-size:12px; padding:3px 0; border-bottom:1px solid rgba(148,163,184,0.1);">${escapeHtml(it.label)}: <strong>${escapeHtml(st)}</strong>${obs}</div>`;
-        })
-        .join('');
-      return `
-        <div style="background:rgba(15,23,42,0.6); padding:10px; border-radius:8px; border:1px solid var(--border-color);">
-          <div style="display:flex; justify-content:space-between; font-weight:700; color:#60a5fa; margin-bottom:4px;">
-            <span>${escapeHtml(z.title)}</span>
-            <span>${pct !== null ? pct + '%' : 'N/A'}</span>
-          </div>
-          ${itemsHtml}
-        </div>
-      `;
-    })
-    .join('');
+  const docHtml = buildPeritajeDocumentHTML(insp, false);
+  bodyEl.innerHTML = '';
 
-  bodyEl.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(15,23,42,0.75); padding:12px; border-radius:10px; border:1px solid var(--border-color);">
-      <div>
-        <div style="font-size:16px; font-weight:800; color:#f8fafc;">${escapeHtml(insp.plate)} — ${escapeHtml(insp.vehicle_model || '')}</div>
-        <div style="font-size:12px; color:var(--text-muted);">Fecha: ${escapeHtml(d.fecha || '-')} • ${formatNumberWithDots(insp.mileage || 0)} km • Tapicería: ${escapeHtml(d.tipoTapiceria || 'Tela')}</div>
-        <div style="font-size:12px; color:#fcd34d; margin-top:2px;">Prueba de ruta: ${d.pruebaRuta === 'NO' ? 'No realizada' : 'Sí realizada'} • Llantas: ${sc.llantasPct}% (${sc.llantasInfo.label})</div>
-      </div>
-      <div style="text-align:right;">
-        <div style="font-size:24px; font-weight:900; color:${getScoreBarColor(sc.generalPct)};">${sc.generalPct}%</div>
-        <div style="font-size:12px; font-weight:700; color:#fcd34d;">Daños est.: ${formatCOP(insp.estimated_repairs || sc.totalManualCost)}</div>
-      </div>
-    </div>
-    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
-      ${detallesHtml}
-    </div>
-    ${d.observaciones ? `<div style="font-size:12.5px; color:#cbd5e1; background:rgba(15,23,42,0.5); padding:10px; border-radius:8px;"><strong>Observaciones:</strong> ${escapeHtml(d.observaciones)}</div>` : ''}
-    <div style="font-size:11px; color:var(--text-muted); font-style:italic;">${PERITAJE_LEGAL_DISCLAIMER}</div>
-  `;
+  const iframe = document.createElement('iframe');
+  iframe.title = `Vista previa peritaje ${insp.plate || ''}`;
+  iframe.style.width = '100%';
+  iframe.style.height = '76vh';
+  iframe.style.border = '1px solid var(--border-color)';
+  iframe.style.borderRadius = '8px';
+  iframe.style.background = '#f1f5f9';
+  iframe.setAttribute('sandbox', 'allow-same-origin');
+  iframe.srcdoc = docHtml;
+  bodyEl.appendChild(iframe);
 
   document.getElementById('modal-peritaje-quick-preview')?.classList.add('open');
 }
 
 // ============================================================================
-// PDF COMPLETO RESTAURADO (PLANTILLA OFICIAL CARTECH v21 ADAPTADA A SUPABASE)
+// PLANTILLA VISUAL COMPLETA DE LA HOJA TÉCNICA DE PERITAJE (v21 ADAPTADA A SUPABASE)
+// - includePrintBar = true  → Módulo Peritajes (con botón Imprimir / Guardar PDF)
+// - includePrintBar = false → Vista previa de Solo Lectura en Inventario (sin PDF)
 // ============================================================================
-function printPeritajePDF(inspectionId) {
-  const insp = getInspectionById(inspectionId);
-  if (!insp) return;
+function buildPeritajeDocumentHTML(insp, includePrintBar = true) {
 
   const d = insp.inspection_data || {};
   const detalles = d.detalles || {};
@@ -773,13 +739,14 @@ function printPeritajePDF(inspectionId) {
       .sig-line { border-top:1.5px solid #0f172a; text-align:center; padding-top:5px; font-size:11.5px; font-weight:700; }
       @media print { body { background:#fff; padding:0; } .no-print-bar { display:none !important; } }
     </style></head><body>
+      ${includePrintBar ? `
       <div class="no-print-bar">
         <span><strong>CARTECH AUTOMÓVILES</strong> — Hoja Técnica de Peritaje</span>
         <div style="display:flex; gap:8px;">
           <button class="btn-print" onclick="window.print()">Imprimir / Guardar PDF</button>
           <button class="btn-print" style="background:#475569;" onclick="window.close()">Cerrar</button>
         </div>
-      </div>
+      </div>` : ''}
 
       <div class="page">
         <div class="header-row">
@@ -880,6 +847,13 @@ function printPeritajePDF(inspectionId) {
     </body></html>
   `;
 
+  return printHtml;
+}
+
+function printPeritajePDF(inspectionId) {
+  const insp = getInspectionById(inspectionId);
+  if (!insp) return;
+  const printHtml = buildPeritajeDocumentHTML(insp, true);
   const win = window.open('', '_blank');
   if (win) {
     win.document.open();

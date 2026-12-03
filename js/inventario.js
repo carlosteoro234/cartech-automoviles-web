@@ -197,19 +197,22 @@ function updateVehicleValidatorSelectorVisibility(selectedVal = null) {
   const sel = document.getElementById('veh-validator-select');
   if (!group || !sel) return;
 
-  const hasOperationalPartner = currentVehicleFundingRows.some((r) => r.role === 'SOCIO_NEGOCIO' && r.contact_id);
-  group.style.display = hasOperationalPartner ? 'flex' : 'none';
-  sel.required = hasOperationalPartner;
+  const selectedPartners = currentVehicleFundingRows
+    .map((r) => getContactById(r.contact_id))
+    .filter(Boolean);
+  const hasAnyPartner = selectedPartners.length > 0;
+  group.style.display = hasAnyPartner ? 'flex' : 'none';
+  sel.required = hasAnyPartner;
 
   const prev = selectedVal || sel.value || 'CARLOS';
-  const henry = (State.contacts || []).find((c) => normalizeNameKey(c.name) === 'henry cuellar');
-  const adriana = (State.contacts || []).find((c) => normalizeNameKey(c.name) === 'adriana angel');
-
+  const seen = new Set();
   let opts = `<option value="CARLOS">Carlos (Cuenta Maestra)</option>`;
-  if (henry) opts += `<option value="CONTACT:${henry.id}">Henry Cuellar</option>`;
-  else opts += `<option value="NAME:Henry Cuellar">Henry Cuellar</option>`;
-  if (adriana) opts += `<option value="CONTACT:${adriana.id}">Adriana Ángel</option>`;
-  else opts += `<option value="NAME:Adriana Ángel">Adriana Ángel</option>`;
+
+  selectedPartners.forEach((c) => {
+    if (seen.has(c.id)) return;
+    seen.add(c.id);
+    opts += `<option value="CONTACT:${c.id}">${escapeHtml(c.name)}</option>`;
+  });
 
   sel.innerHTML = opts;
   sel.value = prev;

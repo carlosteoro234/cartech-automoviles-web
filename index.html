@@ -201,7 +201,7 @@
         </div>
         <div class="status-tabs-bar">
           <button class="status-tab-pill active" id="tab-per-activos" onclick="setPeritajeViewTab('TODOS')"><span>Todos los Peritajes</span><span class="status-tab-count" id="count-per-activos">0</span></button>
-          <button class="status-tab-pill" id="tab-per-historial" onclick="setPeritajeViewTab('INVENTARIO')"><span>En Inventario (Solo Lectura)</span><span class="status-tab-count" id="count-per-historial">0</span></button>
+          <button class="status-tab-pill" id="tab-per-historial" onclick="setPeritajeViewTab('INVENTARIO')"><span>En Inventario</span><span class="status-tab-count" id="count-per-historial">0</span></button>
         </div>
         <div class="filter-bar">
           <div class="filter-group" style="flex:2;"><label>Buscar por Placa o Modelo</label><input type="text" id="filter-peritaje-search" placeholder="Ej: KLP-842, Mazda..." oninput="renderPeritajeSheet()" /></div>
@@ -538,7 +538,7 @@
 
         <!-- Sección Financiera (exigida a partir de ALISTAMIENTO) -->
         <div class="section-divider" id="veh-capital-section" style="display:none;">
-          <h4>Capital de Compra y Participación de Socios</h4>
+          <h4>Capital de Compra y Precios</h4>
           <div class="form-grid">
             <div class="form-group"><label>Precio Compra ($) *</label><input type="text" inputmode="numeric" id="veh-precio-compra" oninput="formatCurrencyInput(this); recalcAutoParticipantCapitals(); renderVehicleFundingRows()" /></div>
             <div class="form-group"><label>Capital Propio Carlos ($)</label><input type="text" inputmode="numeric" id="veh-capital-carlos" oninput="formatCurrencyInput(this); this.dataset.manualEdited='1'; recalcProportionalFundingPcts()" /></div>
@@ -549,18 +549,22 @@
             <div class="form-group"><label>Fecha Compra</label><input type="date" id="veh-fecha-compra" /></div>
             <div class="form-group"><label>Fecha Venta</label><input type="date" id="veh-fecha-venta" /></div>
           </div>
+        </div>
 
-          <div style="margin-top:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong style="font-size:12.5px; color:#fcd34d;">Socios Participantes (Inversionistas / Operativos: Henry Cuellar y Adriana Ángel)</strong>
-              <button type="button" class="btn btn-primary btn-sm" onclick="addVehicleFundingRow()">+ Agregar Socio</button>
+        <!-- Participantes / Socios del negocio (siempre disponible en Crear / Editar Vehículo; oculto en tarjetas de Inventario) -->
+        <div class="section-divider" id="veh-participants-section">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <div>
+              <h4 style="margin:0; color:#fcd34d;">Participantes / Socios del negocio</h4>
+              <span style="font-size:11.5px; color:var(--text-muted);">Opcional. Si agregas socios, su capital se calcula automáticamente según el Valor de Compra y su porcentaje.</span>
             </div>
-            <div id="veh-partner-funding-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
-            <div class="form-group" id="group-veh-validator" style="display:none; margin-top:10px; background:rgba(59,130,246,0.1); padding:10px; border-radius:8px; border:1px solid rgba(59,130,246,0.35);">
-              <label style="color:#93c5fd;">🛡️ Validador de gastos y negocio (Obligatorio para negocios compartidos) *</label>
-              <select id="veh-validator-select"></select>
-              <span class="input-hint">Si otro participante registra un gasto, quedará en PENDIENTE hasta que este validador lo apruebe.</span>
-            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="addVehicleFundingRow()">+ Agregar Socio</button>
+          </div>
+          <div id="veh-partner-funding-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div class="form-group" id="group-veh-validator" style="display:none; margin-top:10px; background:rgba(59,130,246,0.1); padding:10px; border-radius:8px; border:1px solid rgba(59,130,246,0.35);">
+            <label style="color:#93c5fd;">🛡️ Validador / Liquidador del negocio (Obligatorio para negocios compartidos) *</label>
+            <select id="veh-validator-select"></select>
+            <span class="input-hint">Si otro participante registra un gasto, quedará en PENDIENTE hasta que este validador lo apruebe.</span>
           </div>
         </div>
 
@@ -814,11 +818,11 @@
     </div>
   </div>
 
-  <!-- MODAL VISTA PREVIA RÁPIDA PERITAJE (SOLO INVENTARIO — SIN PDF) -->
+  <!-- MODAL VISTA PREVIA VISUAL DE LA HOJA FINAL DE PERITAJE (SOLO INVENTARIO — SIN PDF) -->
   <div class="modal-backdrop" id="modal-peritaje-quick-preview">
-    <div class="modal-content" style="max-width: 760px;">
-      <div class="modal-header"><h3>Vista Previa de Peritaje (Solo Lectura)</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje-quick-preview')">✕</button></div>
-      <div class="modal-body" id="peritaje-quick-preview-body"></div>
+    <div class="modal-content" style="max-width: 1040px; width: 96vw;">
+      <div class="modal-header"><h3>Vista Previa — Hoja Técnica de Peritaje (Solo Lectura)</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje-quick-preview')">✕</button></div>
+      <div class="modal-body" id="peritaje-quick-preview-body" style="padding: 10px;"></div>
       <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-peritaje-quick-preview')">Cerrar</button></div>
     </div>
   </div>
