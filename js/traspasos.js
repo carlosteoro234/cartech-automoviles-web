@@ -3,7 +3,7 @@
 // Separada de la liquidación interna de socios. 15 conceptos fijos + PDF oficial Cartech.
 // ============================================================================
 const TRANSFER_FIXED_CONCEPTS = [
-  { key: 'retefuente', label: 'Retefuente', hasPct: true },
+  { key: 'retefuente', label: 'Retefuente' },
   { key: 'derechos_traspaso', label: 'Derechos de Traspaso' },
   { key: 'revision_dijin', label: 'Revisión DIJIN' },
   { key: 'certificado_tradicion', label: 'Certificado Tradición y Libertad' },
@@ -40,19 +40,15 @@ function openTransferSheetModal(vehId) {
   document.getElementById('trf-precio-venta').value = formatNumberWithDots(
     existing?.sale_price || v.sale_price || v.published_price || 0
   );
-  document.getElementById('trf-retefuente-pct').value = existing?.retefuente_pct ?? 1;
   document.getElementById('trf-add-cartech-expense').checked = false;
 
   const tbody = document.getElementById('trf-concepts-tbody');
   if (tbody) {
     tbody.innerHTML = TRANSFER_FIXED_CONCEPTS.map((c) => {
       const row = itemsData[c.key] || { seller: 0, buyer: 0 };
-      const labelHtml = c.hasPct
-        ? `${escapeHtml(c.label)} (<span id="trf-rf-pct-label">${existing?.retefuente_pct ?? 1}</span>%)`
-        : escapeHtml(c.label);
       return `
         <tr>
-          <td style="font-weight:600; font-size:12.5px;">${labelHtml}</td>
+          <td style="font-weight:600; font-size:12.5px;">${escapeHtml(c.label)}</td>
           <td>
             <input type="text" inputmode="numeric" class="trf-seller-input" data-key="${c.key}" value="${row.seller ? formatNumberWithDots(row.seller) : ''}" placeholder="$ 0" oninput="formatCurrencyInput(this); recalcTransferSheetTotals()" />
           </td>
@@ -84,7 +80,6 @@ function getTransferSheetFormState() {
   });
 
   const salePrice = parseCurrencyInput(document.getElementById('trf-precio-venta')?.value);
-  const retePct = Number(document.getElementById('trf-retefuente-pct')?.value) || 0;
 
   return {
     id: document.getElementById('trf-id')?.value || '',
@@ -92,7 +87,6 @@ function getTransferSheetFormState() {
     transfer_date: document.getElementById('trf-fecha')?.value || getTodayISO(),
     client_name: (document.getElementById('trf-cliente')?.value || '').trim(),
     sale_price: salePrice,
-    retefuente_pct: retePct,
     items,
     total_seller: totalSeller,
     total_buyer: totalBuyer,
@@ -101,10 +95,6 @@ function getTransferSheetFormState() {
 }
 
 function recalcTransferSheetTotals() {
-  const pct = Number(document.getElementById('trf-retefuente-pct')?.value) || 0;
-  const pctLabel = document.getElementById('trf-rf-pct-label');
-  if (pctLabel) pctLabel.textContent = String(pct);
-
   const st = getTransferSheetFormState();
   const sEl = document.getElementById('trf-total-seller');
   const bEl = document.getElementById('trf-total-buyer');
@@ -136,7 +126,6 @@ async function saveTransferSheet(event) {
     transfer_date: st.transfer_date,
     client_name: st.client_name,
     sale_price: st.sale_price,
-    retefuente_pct: st.retefuente_pct,
     items: st.items,
     total_seller: st.total_seller,
     total_buyer: st.total_buyer,
@@ -179,10 +168,9 @@ function printTransferSheetPDF() {
 
   const rowsHtml = TRANSFER_FIXED_CONCEPTS.map((c) => {
     const it = st.items[c.key] || { seller: 0, buyer: 0 };
-    const title = c.hasPct ? `${c.label} (${st.retefuente_pct}%)` : c.label;
     return `
       <tr>
-        <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; font-weight:600;">${escapeHtml(title)}</td>
+        <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; font-weight:600;">${escapeHtml(c.label)}</td>
         <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; text-align:right;">${formatCOP(it.seller)}</td>
         <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; text-align:right;">${formatCOP(it.buyer)}</td>
       </tr>
