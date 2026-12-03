@@ -24,18 +24,40 @@ function getLatestTransferSheetForVehicle(vehId) {
   return (State.transfer_sheets || []).find((t) => t.vehicle_id === vehId) || null;
 }
 
+function normalizeTransferItemsMap(rawItems) {
+  const map = {};
+  if (Array.isArray(rawItems)) {
+    rawItems.forEach((it) => {
+      if (it && it.key) {
+        map[it.key] = {
+          seller: Number(it.seller) || 0,
+          buyer: Number(it.buyer) || 0
+        };
+      }
+    });
+  } else if (rawItems && typeof rawItems === 'object') {
+    Object.entries(rawItems).forEach(([k, val]) => {
+      map[k] = {
+        seller: Number(val?.seller) || 0,
+        buyer: Number(val?.buyer) || 0
+      };
+    });
+  }
+  return map;
+}
+
 function openTransferSheetModal(vehId) {
   const v = (State.vehicles || []).find((x) => x.id === vehId);
   if (!v) return;
 
   const existing = getLatestTransferSheetForVehicle(vehId);
   const buyer = getContactById(v.buyer_contact_id);
-  const itemsData = existing?.items || existing?.concepts_data || {};
+  const itemsMap = normalizeTransferItemsMap(existing?.items);
 
   document.getElementById('trf-id').value = existing ? existing.id : '';
   document.getElementById('trf-veh-id').value = v.id;
   document.getElementById('trf-veh-label').textContent = `${[v.brand, v.model, v.year].filter(Boolean).join(' ')} (${v.plate})`;
-  document.getElementById('trf-fecha').value = existing?.transfer_date || getTodayISO();
+  document.getElementById('trf-fecha').value = existing?.sheet_date || getTodayISO();
   document.getElementById('trf-cliente').value = existing?.client_name || buyer?.name || '';
   document.getElementById('trf-precio-venta').value = formatNumberWithDots(
     existing?.sale_price || v.sale_price || v.published_price || 0
@@ -45,7 +67,7 @@ function openTransferSheetModal(vehId) {
   const tbody = document.getElementById('trf-concepts-tbody');
   if (tbody) {
     tbody.innerHTML = TRANSFER_FIXED_CONCEPTS.map((c) => {
-      const row = itemsData[c.key] || { seller: 0, buyer: 0 };
+      const row = itemsMap[c.key] || { seller: 0, buyer: 0 };
       return `
         <tr>
           <td style="font-weight:600; font-size:12.5px;">${escapeHtml(c.label)}</td>
@@ -65,32 +87,37 @@ function openTransferSheetModal(vehId) {
 }
 
 function getTransferSheetFormState() {
-  const items = {};
+  const items = [];
   let totalSeller = 0;
   let totalBuyer = 0;
 
   TRANSFER_FIXED_CONCEPTS.forEach((c) => {
     const sEl = document.querySelector(`.trf-seller-input[data-key="${c.key}"]`);
     const bEl = document.querySelector(`.trf-buyer-input[data-key="${c.key}"]`);
-    const seller = parseCurrencyInput(sEl?.value);
-    const buyer = parseCurrencyInput(bEl?.value);
-    items[c.key] = { label: c.label, seller, buyer };
+    const seller = Number(parseCurrencyInput(sEl?.value)) || 0;
+    const buyer = Number(parseCurrencyInput(bEl?.value)) || 0;
+    items.push({ key: c.key, label: c.label, seller, buyer });
     totalSeller += seller;
     totalBuyer += buyer;
   });
 
-  const salePrice = parseCurrencyInput(document.getElementById('trf-precio-venta')?.value);
+  const salePrice = Number(parseCurrencyInput(document.getElementById('trf-precio-venta')?.value)) || 0;
+  const rawDate = String(document.getElementById('trf-fecha')?.value || '').trim();
+  const sheetDate = rawDate || null;
+  const liquidatedBy = String(State.profile?.full_name || State.user?.email || 'Cartech Automóviles').trim();
 
   return {
-    id: document.getElementById('trf-id')?.value || '',
-    vehicle_id: document.getElementById('trf-veh-id')?.value || '',
-    transfer_date: document.getElementById('trf-fecha')?.value || getTodayISO(),
-    client_name: (document.getElementById('trf-cliente')?.value || '').trim(),
+    id: String(document.getElementById('trf-id')?.value || '').trim(),
+    vehicle_id: String(document.getElementById('trf-veh-id')?.value || '').trim(),
+    sheet_date: sheetDate,
+    client_name: String(document.getElementById('trf-cliente')?.value || '').trim(),
     sale_price: salePrice,
     items,
     total_seller: totalSeller,
     total_buyer: totalBuyer,
-    total_client_pay: salePrice + totalBuyer
+    liquidated_by: liquidatedBy,
+    // Calculado únicamente en vivo (NO existe como columna en transfer_sheets)
+    total_client_pay_live: salePrice + totalBuyer
   };
 }
 
@@ -108,7 +135,7 @@ function recalcTransferSheetTotals() {
       <div class="split-row"><span>(+) Total Gastos Comprador:</span><strong style="color:#fcd34d;">+ ${formatCOP(st.total_buyer)}</strong></div>
       <div class="split-row" style="border-top:1px solid var(--border-color); padding-top:6px; margin-top:4px;">
         <span><strong>(=) TOTAL A CANCELAR POR EL CLIENTE:</strong></span>
-        <strong style="color:#34d399; font-size:17px;">${formatCOP(st.total_client_pay)}</strong>
+        <strong style="color:#34d399; font-size:17px;">${formatCOP(st.total_client_pay_live)}</strong>
       </div>
     `;
   }
@@ -116,49 +143,116 @@ function recalcTransferSheetTotals() {
 
 async function saveTransferSheet(event) {
   event.preventDefault();
-  if (!sb || !State.user) return;
+  if (!sb) {
+    alert('Error de conexión con el servidor. Recarga la página e intenta nuevamente.');
+    return;
+  }
+
+  let activeUser = State.user;
+  if (!activeUser?.id) {
+    const { data: authData } = await sb.auth.getUser();
+    activeUser = authData?.user || null;
+    if (activeUser) State.user = activeUser;
+  }
+  if (!activeUser?.id) {
+    alert('Tu sesión ha expirado. Inicia sesión nuevamente para guardar.');
+    return;
+  }
+
   const st = getTransferSheetFormState();
+  if (!st.vehicle_id) {
+    alert('No se encontró el vehículo asociado a esta hoja de traspaso.');
+    return;
+  }
+
   const addCartechExp = Boolean(document.getElementById('trf-add-cartech-expense')?.checked);
 
+  // ÚNICAMENTE las 9 columnas reales de public.transfer_sheets
   const payload = {
-    owner_id: State.user.id,
+    owner_id: activeUser.id,
     vehicle_id: st.vehicle_id,
-    transfer_date: st.transfer_date,
     client_name: st.client_name,
+    sheet_date: st.sheet_date,
     sale_price: st.sale_price,
     items: st.items,
     total_seller: st.total_seller,
     total_buyer: st.total_buyer,
-    total_client_pay: st.total_client_pay
+    liquidated_by: st.liquidated_by
   };
 
-  const res = st.id
-    ? await sb.from('transfer_sheets').update(payload).eq('id', st.id).select().single()
-    : await sb.from('transfer_sheets').insert(payload).select().single();
+  try {
+    const res = await sb
+      .from('transfer_sheets')
+      .upsert(payload, { onConflict: 'vehicle_id' })
+      .select()
+      .single();
 
-  if (res.error) {
-    showToast('Error guardando hoja de traspaso en transfer_sheets: ' + res.error.message, 'error');
-    return;
+    if (res.error) {
+      const errMsg = `${res.error.message}${res.error.details ? ' — ' + res.error.details : ''}`;
+      console.error('Error guardando transfer_sheets:', res.error, payload);
+      showToast('Error guardando hoja de traspaso: ' + errMsg, 'error');
+      alert(`No se pudo guardar la Hoja de Gastos de Traspaso.\n\nDetalle:\n${errMsg}`);
+      return;
+    }
+
+    // Checkbox opcional: agregar/actualizar gastos asumidos por Cartech (Vendedor) en vehicle_expenses
+    if (addCartechExp && st.total_seller > 0) {
+      const veh = (State.vehicles || []).find((x) => x.id === st.vehicle_id);
+      const isValidatorOrOwner =
+        (typeof isMasterUser === 'function' && isMasterUser()) ||
+        (veh && veh.owner_id === activeUser.id) ||
+        (veh && veh.approver_user_id && veh.approver_user_id === activeUser.id) ||
+        (typeof isCurrentUserVehicleValidator === 'function' && veh && isCurrentUserVehicleValidator(veh));
+
+      const approvalStatus = isValidatorOrOwner ? 'APROBADO' : 'PENDIENTE';
+      const conceptName = 'Gastos de Traspaso (Cartech)';
+      const expDate = st.sheet_date || getTodayISO();
+
+      const existingExpRes = await sb
+        .from('vehicle_expenses')
+        .select('id')
+        .eq('vehicle_id', st.vehicle_id)
+        .eq('concept', conceptName)
+        .maybeSingle();
+
+      let expWriteRes;
+      if (existingExpRes.data?.id) {
+        expWriteRes = await sb
+          .from('vehicle_expenses')
+          .update({
+            amount: st.total_seller,
+            expense_date: expDate,
+            approval_status: approvalStatus
+          })
+          .eq('id', existingExpRes.data.id);
+      } else {
+        expWriteRes = await sb.from('vehicle_expenses').insert({
+          owner_id: veh?.owner_id || activeUser.id,
+          vehicle_id: st.vehicle_id,
+          created_by: activeUser.id,
+          concept: conceptName,
+          amount: st.total_seller,
+          paid_by_type: 'PROPIO',
+          approval_status: approvalStatus,
+          expense_date: expDate
+        });
+      }
+
+      if (expWriteRes.error) {
+        const expErr = `${expWriteRes.error.message}${expWriteRes.error.details ? ' — ' + expWriteRes.error.details : ''}`;
+        console.error('Error guardando gasto de traspaso en vehicle_expenses:', expWriteRes.error);
+        showToast('Hoja guardada, pero falló cargar gasto al vehículo: ' + expErr, 'warning');
+        alert(`La hoja de traspaso se guardó, pero ocurrió un error al sumar el gasto al vehículo:\n\n${expErr}`);
+      }
+    }
+
+    await loadAllFromSupabase(true);
+    document.getElementById('trf-id').value = res.data?.id || '';
+    showToast('Hoja de Gastos de Traspaso guardada correctamente');
+  } catch (err) {
+    console.error('Excepción en saveTransferSheet:', err);
+    alert(`Error inesperado al guardar la hoja de traspaso:\n\n${err?.message || err}`);
   }
-
-  // Checkbox opcional: agregar gastos asumidos por Cartech (Vendedor) a los gastos del vehículo
-  if (addCartechExp && st.total_seller > 0) {
-    await sb.from('vehicle_expenses').insert({
-      owner_id: State.user.id,
-      vehicle_id: st.vehicle_id,
-      created_by: State.user.id,
-      concept: `Gastos de Traspaso asumidos por Cartech (${st.transfer_date})`,
-      amount: st.total_seller,
-      paid_by_type: 'PROPIO',
-      approval_status: 'APROBADO',
-      approved_by: State.user.id,
-      expense_date: st.transfer_date
-    });
-  }
-
-  await loadAllFromSupabase(true);
-  document.getElementById('trf-id').value = res.data?.id || '';
-  showToast('Hoja de Gastos de Traspaso guardada en Supabase');
 }
 
 function printTransferSheetPDF() {
@@ -166,16 +260,17 @@ function printTransferSheetPDF() {
   const v = (State.vehicles || []).find((x) => x.id === st.vehicle_id);
   if (!v) return;
 
-  const rowsHtml = TRANSFER_FIXED_CONCEPTS.map((c) => {
-    const it = st.items[c.key] || { seller: 0, buyer: 0 };
-    return `
+  const rowsHtml = st.items
+    .map(
+      (it) => `
       <tr>
-        <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; font-weight:600;">${escapeHtml(c.label)}</td>
+        <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; font-weight:600;">${escapeHtml(it.label)}</td>
         <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; text-align:right;">${formatCOP(it.seller)}</td>
         <td style="padding:6px 10px; border-bottom:1px solid #cbd5e1; text-align:right;">${formatCOP(it.buyer)}</td>
       </tr>
-    `;
-  }).join('');
+    `
+    )
+    .join('');
 
   const html = `
     <!DOCTYPE html><html lang="es-CO"><head><meta charset="UTF-8" />
@@ -221,7 +316,7 @@ function printTransferSheetPDF() {
         <div class="meta-grid">
           <div><span style="color:#64748b; display:block; font-size:10px; font-weight:700;">VEHÍCULO</span><strong>${escapeHtml([v.brand, v.model, v.year].filter(Boolean).join(' '))}</strong></div>
           <div><span style="color:#64748b; display:block; font-size:10px; font-weight:700;">PLACA</span><strong style="font-family:monospace;">${escapeHtml(v.plate)}</strong></div>
-          <div><span style="color:#64748b; display:block; font-size:10px; font-weight:700;">FECHA</span><strong>${escapeHtml(st.transfer_date)}</strong></div>
+          <div><span style="color:#64748b; display:block; font-size:10px; font-weight:700;">FECHA</span><strong>${escapeHtml(st.sheet_date || getTodayISO())}</strong></div>
           <div><span style="color:#64748b; display:block; font-size:10px; font-weight:700;">CLIENTE</span><strong>${escapeHtml(st.client_name || '-')}</strong></div>
         </div>
 
@@ -247,11 +342,11 @@ function printTransferSheetPDF() {
           <div class="liq-title">Liquidación al Cliente</div>
           <div class="liq-row"><span>Precio Final de Venta del Vehículo</span><strong>${formatCOP(st.sale_price)}</strong></div>
           <div class="liq-row"><span>(+) Total Gastos de Traspaso a Cargo del Comprador</span><strong>${formatCOP(st.total_buyer)}</strong></div>
-          <div class="liq-row liq-total"><span>TOTAL A CANCELAR POR EL CLIENTE</span><span>${formatCOP(st.total_client_pay)}</span></div>
+          <div class="liq-row liq-total"><span>TOTAL A CANCELAR POR EL CLIENTE</span><span>${formatCOP(st.total_client_pay_live)}</span></div>
         </div>
 
         <div class="sigs">
-          <div class="sig">LIQUIDADO POR<br/><span style="font-weight:500; font-size:10.5px; color:#64748b;">Cartech Automóviles</span></div>
+          <div class="sig">LIQUIDADO POR<br/><span style="font-weight:500; font-size:10.5px; color:#64748b;">${escapeHtml(st.liquidated_by || 'Cartech Automóviles')}</span></div>
           <div class="sig">ACEPTADO POR<br/><span style="font-weight:500; font-size:10.5px; color:#64748b;">${escapeHtml(st.client_name || 'Cliente Comprador')}</span></div>
         </div>
       </div>
