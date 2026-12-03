@@ -27,7 +27,11 @@ function openModule(moduleId, options = {}) {
     return;
   }
 
-  const targetModule = VALID_MODULES.includes(moduleId) ? moduleId : 'home';
+  let targetModule = VALID_MODULES.includes(moduleId) ? moduleId : 'home';
+  if (typeof isModuleAllowedForCurrentUser === 'function' && !isModuleAllowedForCurrentUser(targetModule)) {
+    targetModule = 'home';
+    showToast('No tienes permiso para acceder a este módulo.', 'warning');
+  }
   const pushHistory = options.pushHistory !== false;
 
   currentActiveModule = targetModule;
@@ -65,6 +69,7 @@ function updateAllViews() {
   if (typeof renderDirectorySheet === 'function') renderDirectorySheet();
   if (typeof renderPartnersSheet === 'function') renderPartnersSheet();
   if (typeof renderOwnExpensesSheet === 'function') renderOwnExpensesSheet();
+  if (typeof renderMasterUsersSection === 'function') renderMasterUsersSection();
 }
 
 // ============================================================================

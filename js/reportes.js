@@ -233,48 +233,321 @@ function exportContact360Excel(contactId) {
   XLSX.writeFile(wb, `Informe_360_${c.name.replace(/[^a-zA-Z0-9]/g, '_')}_${getTodayISO()}.xlsx`);
 }
 
-function printPeritajePDF(inspectionId) {
-  const insp = getInspectionById(inspectionId);
-  if (!insp) return;
-  const d = insp.inspection_data || {};
-  const sc = calculateInspectionScores(d);
-  const contact = getContactById(insp.contact_id);
+// ============================================================================
+// HOJA DE LIQUIDACIÓN FINAL DE NEGOCIO Y CUENTAS A SOCIOS (RESTAURADA DE v21)
+// ============================================================================
+function printSettlementPDF(vehId) {
+  const v = (State.vehicles || []).find((x) => x.id === vehId);
+  if (!v) return;
 
-  const rutaHtml =
-    d.pruebaRuta === 'NO'
-      ? `<div style="padding:8px 12px; background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; font-weight:700; color:#92400e; margin-bottom:12px;">Prueba de ruta: No realizada (sin evaluación dinámica de motor y caja)</div>`
-      : `<div style="margin-bottom:10px; font-size:13px;"><strong>Prueba de ruta:</strong> Sí realizada</div>`;
+  const fin = calculateVehicleFinancials(v);
+  const diasInv = calculateDaysInInventory(v);
+  const fechaVentaStr = v.sold_at || (v.status === 'VENDIDO' ? getTodayISO() : 'En proceso (Proyección)');
+  const margenPct = fin.costoTotal > 0 ? (fin.gananciaNeta / fin.costoTotal) * 100 : 0;
+
+  const gastosRowsHtml =
+    fin.expenses.length === 0
+      ? `<tr><td colspan="4" style="padding:8px; text-align:center; color:#64748b;">Sin gastos aprobados registrados en este vehículo.</td></tr>`
+      : fin.expenses
+          .map((g) => {
+            const aportante =
+              g.paid_by_type === 'SOCIO'
+                ? getContactById(g.participant_contact_id)?.name || 'Socio'
+                : 'Carlos (Cartech)';
+            return `
+              <tr>
+                <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">${escapeHtml(g.expense_date || '-')}</td>
+                <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">${escapeHtml(g.concept)}</td>
+                <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">${escapeHtml(aportante)}</td>
+                <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:700;">${formatCOP(g.amount)}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+  const participantes = [
+    {
+      nombre: 'Carlos Téllez (Cartech Automóviles)',
+      rol: 'Gestor / Capital Propio',
+      capitalAportado: fin.capitalTotalCarlosEnVehiculo,
+      pctUtilidad: fin.miPorcentaje,
+      utilidad: fin.miGananciaNeta,
+      total: fin.capitalTotalCarlosEnVehiculo + fin.miGananciaNeta
+    }
+  ];
+
+  const partnerIds = new Set([
+    ...Object.keys(fin.capitalPorSocioMap || {}),
+    ...Object.keys(fin.pctPorSocioMap || {})
+  ]);
+  partnerIds.forEach((cid) => {
+    const c = getContactById(cid);
+    const capS = fin.capitalPorSocioMap[cid] || 0;
+    const pctS = fin.pctPorSocioMap[cid] || 0;
+    const ganS = fin.gananciaPorSocioMap[cid] || 0;
+    const isInv = Array.isArray(c?.tags) && c.tags.includes('Inversionista');
+    participantes.push({
+      nombre: c ? c.name : 'Socio',
+      rol: isInv ? 'Socio Inversionista (Reintegro a Disponible + Ganancia aparte)' : 'Socio de Negocio',
+      capitalAportado: capS,
+      pctUtilidad: pctS,
+      utilidad: ganS,
+      total: capS + ganS
+    });
+  });
+
+  const partRowsHtml = participantes
+    .map(
+      (pt) => `
+      <tr>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1; font-weight:800; color:#003893;">${escapeHtml(pt.nombre)}</td>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1;">${escapeHtml(pt.rol)}</td>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1; text-align:right; font-weight:700;">${formatCOP(pt.capitalAportado)}</td>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1; text-align:center; font-weight:700;">${pt.pctUtilidad.toFixed(1)}%</td>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1; text-align:right; font-weight:700; color:${pt.utilidad >= 0 ? '#059669' : '#dc2626'};">${formatCOP(pt.utilidad)}</td>
+        <td style="padding:8px 10px; border-bottom:1px solid #cbd5e1; text-align:right; font-weight:900; font-size:13.5px; background:#eff6ff; color:#003893;">${formatCOP(pt.total)}</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const sigsHtml = participantes
+    .map(
+      (pt) => `
+      <div style="border-top:1.5px solid #0f172a; text-align:center; padding-top:6px; font-size:11.5px; font-weight:700; margin-top:28px;">
+        FIRMA DE CONFORMIDAD: ${escapeHtml(pt.nombre.toUpperCase())}<br/>
+        <span style="font-size:10px; font-weight:500; color:#64748b;">Total Liquidado (Capital + Utilidad): ${formatCOP(pt.total)}</span>
+      </div>
+    `
+    )
+    .join('');
 
   const html = `
-    <!DOCTYPE html><html lang="es-CO"><head><meta charset="UTF-8"><title>Peritaje ${escapeHtml(insp.plate)}</title>
+    <!DOCTYPE html><html lang="es-CO"><head><meta charset="UTF-8" />
+    <title>Liquidación de Negocio Cartech - ${escapeHtml(v.plate)}</title>
     <style>
-      body { font-family: Arial, sans-serif; color: #0f172a; margin: 28px; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; background: #f1f5f9; padding: 18px; }
+      .page { max-width: 940px; margin: 0 auto; background: #fff; border: 2px solid #003893; border-radius: 8px; padding: 22px 26px; }
+      .no-print { max-width: 940px; margin: 0 auto 12px; display:flex; justify-content:space-between; align-items:center; background:#003893; color:#fff; padding:10px 16px; border-radius:8px; }
+      .btn-p { background:#10b981; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:700; cursor:pointer; }
+      .header { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #003893; padding-bottom:14px; margin-bottom:16px; }
+      .section-box { border:1.5px solid #003893; border-radius:6px; overflow:hidden; margin-bottom:16px; }
+      .section-title { background:#003893; color:#fff; font-size:12px; font-weight:800; padding:6px 12px; text-transform:uppercase; }
+      .summary-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; padding:12px; background:#f8fafc; }
+      .sum-card { background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:10px; }
+      .sum-card span { font-size:10px; color:#64748b; text-transform:uppercase; font-weight:700; display:block; }
+      .sum-card strong { font-size:15px; color:#0f172a; margin-top:2px; display:block; }
+      table { width:100%; border-collapse:collapse; font-size:12px; }
+      th { background:#e2e8f0; color:#1e293b; text-transform:uppercase; font-size:10.5px; font-weight:800; padding:7px 10px; text-align:left; }
+      .sig-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:32px; margin-top:16px; }
+      @media print { body { background:#fff; padding:0; } .no-print { display:none !important; } }
+    </style></head><body>
+      <div class="no-print">
+        <span><strong>CARTECH AUTOMÓVILES</strong> — Hoja de Liquidación Final a Socios</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-p" onclick="window.print()">Imprimir / Guardar PDF</button>
+          <button class="btn-p" style="background:#475569;" onclick="window.close()">Cerrar</button>
+        </div>
+      </div>
+      <div class="page">
+        <div class="header">
+          ${getCartechLogoPrintHTML()}
+          <div style="text-align:center;">
+            <div style="font-size:17px; font-weight:900; color:#003893;">ACTA DE LIQUIDACIÓN FINAL DE NEGOCIO Y CUENTAS A SOCIOS</div>
+            <div style="font-size:12px; color:#475569; margin-top:3px;">Fecha: ${getTodayISO()} • Estado: <strong>${escapeHtml(v.status)}</strong></div>
+          </div>
+          <div style="text-align:right; background:#003893; color:#fff; padding:8px 14px; border-radius:8px;">
+            <div style="font-size:10px; text-transform:uppercase;">Placa</div>
+            <div style="font-size:20px; font-weight:900; font-family:monospace;">${escapeHtml(v.plate)}</div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">1. Información del Vehículo y Rotación</div>
+          <div class="summary-grid">
+            <div class="sum-card"><span>Vehículo</span><strong>${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))} (${v.year || ''})</strong></div>
+            <div class="sum-card"><span>Color / KM</span><strong>${escapeHtml(v.color || '-')} • ${formatNumberWithDots(v.mileage || 0)} km</strong></div>
+            <div class="sum-card"><span>Compra → Venta</span><strong>${escapeHtml(v.purchased_at || '-')} → ${escapeHtml(fechaVentaStr)}</strong></div>
+            <div class="sum-card"><span>Días Inventario</span><strong style="color:#003893;">${diasInv} día(s)</strong></div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">2. Balance Financiero del Vehículo</div>
+          <div class="summary-grid" style="grid-template-columns: repeat(5, 1fr);">
+            <div class="sum-card"><span>1. Compra</span><strong>${formatCOP(fin.precioCompra)}</strong></div>
+            <div class="sum-card"><span>2. Gastos (${fin.expenses.length})</span><strong style="color:#d97706;">+ ${formatCOP(fin.totalGastos)}</strong></div>
+            <div class="sum-card" style="background:#eff6ff;"><span>3. Costo Total</span><strong style="color:#003893;">${formatCOP(fin.costoTotal)}</strong></div>
+            <div class="sum-card"><span>4. Valor Venta</span><strong style="color:#0284c7;">${formatCOP(fin.precioReferenciaVenta)}</strong></div>
+            <div class="sum-card" style="background:#ecfdf5;"><span>5. Utilidad (${margenPct.toFixed(1)}%)</span><strong style="color:${fin.gananciaNeta >= 0 ? '#059669' : '#dc2626'};">${formatCOP(fin.gananciaNeta)}</strong></div>
+          </div>
+          <div style="padding:0 12px 12px; background:#f8fafc;">
+            <table style="background:#fff; border:1px solid #cbd5e1;">
+              <thead><tr><th>Fecha</th><th>Concepto</th><th>Pagado Por</th><th style="text-align:right;">Valor ($)</th></tr></thead>
+              <tbody>
+                ${gastosRowsHtml}
+                <tr style="background:#f1f5f9; font-weight:800;">
+                  <td colspan="3" style="padding:7px 8px; text-align:right;">TOTAL GASTOS APROBADOS:</td>
+                  <td style="padding:7px 8px; text-align:right; color:#d97706;">${formatCOP(fin.totalGastos)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">3. Desglose de Liquidación a Socios (Capital + Utilidad)</div>
+          <table>
+            <thead><tr><th>Participante</th><th>Rol</th><th style="text-align:right;">Capital ($)</th><th style="text-align:center;">%</th><th style="text-align:right;">Utilidad ($)</th><th style="text-align:right;">TOTAL ($)</th></tr></thead>
+            <tbody>
+              ${partRowsHtml}
+              <tr style="background:#003893; color:#fff; font-weight:900;">
+                <td colspan="2" style="padding:8px 10px;">TOTALES CONSOLIDADOS</td>
+                <td style="padding:8px 10px; text-align:right;">${formatCOP(fin.costoTotal)}</td>
+                <td style="padding:8px 10px; text-align:center;">100%</td>
+                <td style="padding:8px 10px; text-align:right;">${formatCOP(fin.gananciaNeta)}</td>
+                <td style="padding:8px 10px; text-align:right; font-size:14px;">${formatCOP(fin.precioReferenciaVenta)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="sig-grid">${sigsHtml}</div>
+      </div>
+    </body></html>
+  `;
+
+  const w = window.open('', '_blank');
+  if (w) {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  }
+}
+
+// ============================================================================
+// GENERADOR DE INFORMES DE NEGOCIO CON PARÁMETROS CONFIGURABLES (PDF Y EXCEL)
+// ============================================================================
+function openCustomReportModal() {
+  populateContactSelect('rep-contact-id', '', '', '-- Todos los contactos / socios --');
+  document.getElementById('rep-date-from').value = '';
+  document.getElementById('rep-date-to').value = getTodayISO();
+  document.getElementById('rep-veh-status').value = 'TODOS';
+  document.getElementById('rep-relation').value = 'TODOS';
+  document.getElementById('modal-custom-report')?.classList.add('open');
+}
+
+function buildFilteredCustomReportData() {
+  const dateFrom = document.getElementById('rep-date-from')?.value || '';
+  const dateTo = document.getElementById('rep-date-to')?.value || '';
+  const contactId = document.getElementById('rep-contact-id')?.value || '';
+  const statusFilter = document.getElementById('rep-veh-status')?.value || 'TODOS';
+  const relFilter = document.getElementById('rep-relation')?.value || 'TODOS';
+
+  const sections = {
+    resumen: Boolean(document.getElementById('rep-sec-resumen')?.checked),
+    vehiculos: Boolean(document.getElementById('rep-sec-vehiculos')?.checked),
+    gastos: Boolean(document.getElementById('rep-sec-gastos')?.checked),
+    socios: Boolean(document.getElementById('rep-sec-socios')?.checked)
+  };
+
+  const vehicles = (State.vehicles || []).filter((v) => {
+    if (v.status === 'ANULADO') return false;
+    if (statusFilter === 'INVENTARIO' && v.status === 'VENDIDO') return false;
+    if (statusFilter === 'VENDIDOS' && v.status !== 'VENDIDO') return false;
+
+    const refDate = String(v.sold_at || v.purchased_at || v.created_at || '').slice(0, 10);
+    if (dateFrom && refDate && refDate < dateFrom) return false;
+    if (dateTo && refDate && refDate > dateTo) return false;
+
+    if (contactId) {
+      const isSeller = v.seller_contact_id === contactId;
+      const isBuyer = v.buyer_contact_id === contactId;
+      const isPartner = (State.vehicle_participants || []).some((p) => p.vehicle_id === v.id && p.contact_id === contactId);
+      if (relFilter === 'COMPRA' && !isSeller) return false;
+      if (relFilter === 'VENTA' && !isBuyer) return false;
+      if (relFilter === 'SOCIEDAD' && !isPartner) return false;
+      if (relFilter === 'TODOS' && !isSeller && !isBuyer && !isPartner) return false;
+    } else if (relFilter === 'SOCIEDAD') {
+      const hasPart = (State.vehicle_participants || []).some((p) => p.vehicle_id === v.id);
+      if (!hasPart) return false;
+    }
+    return true;
+  });
+
+  let totalCosto = 0;
+  let totalVenta = 0;
+  let totalUtilidad = 0;
+  let totalCarlos = 0;
+  let totalSocios = 0;
+  const rows = vehicles.map((v) => {
+    const fin = calculateVehicleFinancials(v);
+    totalCosto += fin.costoTotal;
+    totalVenta += fin.precioReferenciaVenta;
+    totalUtilidad += fin.gananciaNeta;
+    totalCarlos += fin.miGananciaNeta;
+    totalSocios += fin.totalPagosSocios;
+    return { v, fin };
+  });
+
+  return {
+    dateFrom,
+    dateTo,
+    contact: getContactById(contactId),
+    statusFilter,
+    relFilter,
+    sections,
+    rows,
+    totals: { totalCosto, totalVenta, totalUtilidad, totalCarlos, totalSocios }
+  };
+}
+
+function generateCustomReportPDF() {
+  const r = buildFilteredCustomReportData();
+  const vehRows = r.rows
+    .map(
+      ({ v, fin }) => `
+      <tr>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; font-weight:700;">${escapeHtml(v.plate)}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))} (${v.year || ''})</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">${escapeHtml(v.status)}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right;">${formatCOP(fin.costoTotal)}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right;">${formatCOP(fin.precioReferenciaVenta)}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:700;">${formatCOP(fin.gananciaNeta)}</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const html = `
+    <!DOCTYPE html><html lang="es-CO"><head><meta charset="UTF-8"><title>Informe Configurable Cartech</title>
+    <style>
+      body { font-family: Arial, sans-serif; color:#0f172a; margin:26px; }
       .header { display:flex; justify-content:space-between; border-bottom:3px solid #003893; padding-bottom:10px; margin-bottom:16px; }
-      .box { border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:12px; }
-      .legal { font-size:11px; color:#475569; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:20px; }
+      .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-bottom:16px; }
+      .kpi { border:1px solid #cbd5e1; border-radius:8px; padding:10px; background:#f8fafc; }
+      table { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:16px; }
+      th { background:#003893; color:#fff; padding:7px 8px; text-align:left; }
     </style></head><body>
       <div class="header">
+        ${getCartechLogoPrintHTML()}
         <div>
-          <h1 style="margin:0; font-size:20px;">CARTECH AUTOMÓVILES — Informe de Peritaje Técnico</h1>
-          <div style="font-size:13px; color:#475569;">Placa: <strong>${escapeHtml(insp.plate)}</strong> • Vehículo: <strong>${escapeHtml(insp.vehicle_model || '')}</strong> • ${formatNumberWithDots(insp.mileage || 0)} km</div>
+          <h2 style="margin:0; color:#003893;">INFORME DE NEGOCIO CONFIGURABLE</h2>
+          <div style="font-size:12px; color:#475569;">Rango: ${r.dateFrom || 'Inicio'} a ${r.dateTo || 'Hoy'} • Contacto: ${escapeHtml(r.contact?.name || 'Todos')} • Estado: ${r.statusFilter}</div>
         </div>
-        <div style="text-align:right; font-size:12px;">Fecha: ${escapeHtml(d.fecha || getTodayISO())}<br/>Contacto: ${escapeHtml(contact?.name || '-')}</div>
       </div>
-
-      ${rutaHtml}
-
-      <div class="box">
-        <div><strong>Puntaje General:</strong> ${sc.generalPct}% (${sc.escalaLabel}) • <strong>Veredicto:</strong> ${escapeHtml(d.veredicto || 'Bueno')}</div>
-        <div style="margin-top:6px;"><strong>Tipo de Tapicería:</strong> ${escapeHtml(d.tipoTapiceria || 'Tela')} • <strong>Llantas promedio:</strong> ${sc.llantasPct}% (${sc.llantasInfo.label})</div>
-        <div style="margin-top:6px;"><strong>Total Daños Estimados:</strong> ${formatCOP(insp.estimated_repairs || sc.totalManualCost)}</div>
-      </div>
-
-      <div class="box">
-        <strong>Observaciones Técnicas:</strong>
-        <p style="margin:6px 0 0; font-size:13px;">${escapeHtml(d.observaciones || 'Sin observaciones adicionales.')}</p>
-      </div>
-
-      <div class="legal">${PERITAJE_LEGAL_DISCLAIMER}</div>
+      ${r.sections.resumen ? `
+        <div class="kpis">
+          <div class="kpi"><div style="font-size:11px; color:#64748b;">Vehículos</div><div style="font-size:18px; font-weight:800;">${r.rows.length}</div></div>
+          <div class="kpi"><div style="font-size:11px; color:#64748b;">Costo Total</div><div style="font-size:18px; font-weight:800;">${formatCOP(r.totals.totalCosto)}</div></div>
+          <div class="kpi"><div style="font-size:11px; color:#64748b;">Utilidad Neta</div><div style="font-size:18px; font-weight:800; color:#059669;">${formatCOP(r.totals.totalUtilidad)}</div></div>
+          <div class="kpi"><div style="font-size:11px; color:#64748b;">Carlos / Socios</div><div style="font-size:13px; font-weight:800;">C: ${formatCOP(r.totals.totalCarlos)}<br/>S: ${formatCOP(r.totals.totalSocios)}</div></div>
+        </div>
+      ` : ''}
+      ${r.sections.vehiculos ? `
+        <table><thead><tr><th>Placa</th><th>Vehículo</th><th>Estado</th><th style="text-align:right;">Costo</th><th style="text-align:right;">Venta/Pub</th><th style="text-align:right;">Utilidad</th></tr></thead><tbody>${vehRows || '<tr><td colspan="6" style="padding:10px;">Sin resultados</td></tr>'}</tbody></table>
+      ` : ''}
       <script>window.onload = () => window.print();</script>
     </body></html>
   `;
@@ -284,6 +557,52 @@ function printPeritajePDF(inspectionId) {
     w.document.write(html);
     w.document.close();
   }
+}
+
+function generateCustomReportExcel() {
+  if (typeof XLSX === 'undefined') return;
+  const r = buildFilteredCustomReportData();
+  const wb = XLSX.utils.book_new();
+  if (r.sections.resumen) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet([
+        {
+          Desde: r.dateFrom || 'Inicio',
+          Hasta: r.dateTo || 'Hoy',
+          Contacto: r.contact?.name || 'Todos',
+          Estado: r.statusFilter,
+          Relacion: r.relFilter,
+          Cantidad_Vehiculos: r.rows.length,
+          Costo_Total: Math.round(r.totals.totalCosto),
+          Total_Ventas: Math.round(r.totals.totalVenta),
+          Utilidad_Neta: Math.round(r.totals.totalUtilidad),
+          Ganancia_Carlos: Math.round(r.totals.totalCarlos),
+          Ganancia_Socios: Math.round(r.totals.totalSocios)
+        }
+      ]),
+      'Resumen'
+    );
+  }
+  if (r.sections.vehiculos) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        r.rows.map(({ v, fin }) => ({
+          Placa: v.plate,
+          Vehiculo: `${v.brand || ''} ${v.model || ''}`.trim(),
+          Estado: v.status,
+          Costo_Total: Math.round(fin.costoTotal),
+          Precio_Venta: Math.round(fin.precioReferenciaVenta),
+          Utilidad_Neta: Math.round(fin.gananciaNeta),
+          Ganancia_Carlos: Math.round(fin.miGananciaNeta),
+          Ganancia_Socios: Math.round(fin.totalPagosSocios)
+        }))
+      ),
+      'Vehiculos'
+    );
+  }
+  XLSX.writeFile(wb, `Informe_Configurable_Cartech_${getTodayISO()}.xlsx`);
 }
 
 function exportToExcel() {

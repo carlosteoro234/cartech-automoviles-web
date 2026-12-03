@@ -4,6 +4,7 @@
 window.State = {
   user: null,
   profile: null,
+  all_profiles: [],
   contacts: [],
   money_locations: [],
   inspections: [],
@@ -13,8 +14,41 @@ window.State = {
   vehicle_expenses: [],
   partner_movements: [],
   own_expenses: [],
+  transfer_sheets: [],
   audit_logs: []
 };
+
+function getCartechLogoPrintHTML() {
+  return `
+    <div style="display:inline-flex; flex-direction:column; align-items:center;">
+      <div style="display:inline-flex; border:2px solid #003893; border-radius:4px; overflow:hidden; font-family:Arial Black, Arial, sans-serif; font-weight:900; font-size:18px; line-height:1;">
+        <span style="background:#ffffff; color:#003893; padding:4px 9px;">CAR</span>
+        <span style="background:#003893; color:#ffffff; padding:4px 9px;">TECH</span>
+      </div>
+      <span style="font-size:7.5px; letter-spacing:1.2px; color:#475569; font-weight:800; margin-top:3px;">COMERCIALIZADORA DE VEHÍCULOS</span>
+    </div>
+  `;
+}
+
+function findProfileByEmail(email) {
+  const norm = String(email || '').trim().toLowerCase();
+  if (!norm) return null;
+  return (State.all_profiles || []).find((p) => String(p.email || '').trim().toLowerCase() === norm) || null;
+}
+
+function findLinkedUserIdForContact(contact) {
+  if (!contact) return null;
+  if (contact.email) {
+    const prof = findProfileByEmail(contact.email);
+    if (prof) return prof.id;
+  }
+  const cNorm = normalizeNameKey(contact.name);
+  if (cNorm) {
+    const profByName = (State.all_profiles || []).find((p) => normalizeNameKey(p.full_name) === cNorm);
+    if (profByName) return profByName.id;
+  }
+  return null;
+}
 
 const CONTACT_TAG_OPTIONS = [
   'Cliente Final',
@@ -253,6 +287,7 @@ async function loadAllFromSupabase(silent = false) {
   try {
     const [
       profRes,
+      allProfRes,
       contRes,
       locRes,
       inspRes,
@@ -262,9 +297,11 @@ async function loadAllFromSupabase(silent = false) {
       vexpRes,
       pmovRes,
       oexpRes,
+      trfRes,
       audRes
     ] = await Promise.all([
       sb.from('profiles').select('*').eq('id', State.user.id).maybeSingle(),
+      sb.from('profiles').select('*').order('created_at', { ascending: true }),
       sb.from('contacts').select('*').order('created_at', { ascending: false }),
       sb.from('money_locations').select('*').order('name', { ascending: true }),
       sb.from('inspections').select('*').order('created_at', { ascending: false }),
@@ -274,6 +311,7 @@ async function loadAllFromSupabase(silent = false) {
       sb.from('vehicle_expenses').select('*').order('expense_date', { ascending: false }),
       sb.from('partner_movements').select('*').order('movement_date', { ascending: false }),
       sb.from('own_expenses').select('*').order('expense_date', { ascending: false }),
+      sb.from('transfer_sheets').select('*').order('created_at', { ascending: false }),
       sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(80)
     ]);
 
@@ -288,6 +326,7 @@ async function loadAllFromSupabase(silent = false) {
     }
 
     State.profile = profRes.data || null;
+    State.all_profiles = allProfRes.error ? (State.profile ? [State.profile] : []) : (allProfRes.data || []);
     State.contacts = contRes.data || [];
     State.money_locations = locRes.data || [];
     State.inspections = inspRes.data || [];
@@ -297,6 +336,7 @@ async function loadAllFromSupabase(silent = false) {
     State.vehicle_expenses = vexpRes.data || [];
     State.partner_movements = pmovRes.data || [];
     State.own_expenses = oexpRes.data || [];
+    State.transfer_sheets = trfRes.error ? [] : (trfRes.data || []);
     State.audit_logs = audRes.data || [];
 
     setSyncStatusUI(IS_PROD_ENV ? 'Producción • Supabase' : 'PRUEBAS • Supabase', true);

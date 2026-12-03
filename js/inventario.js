@@ -5,7 +5,7 @@
 // - Socios de Negocio operativos restringidos a Henry Cuellar y Adriana Ángel
 // - Validador de gastos y negocio + flujo PENDIENTE / APROBADO / RECHAZADO
 // ============================================================================
-let currentInventoryStatusTab = 'DISPONIBLES';
+let currentInventoryStatusTab = 'TODOS';
 let currentVehicleFundingRows = [];
 
 function setInventoryStatusTab(tab) {
@@ -36,25 +36,15 @@ function renderInventory() {
   const countAnul = allVehs.filter((v) => v.status === 'ANULADO').length;
   const countDisp = countEnCompra + countAlist + countPub;
 
-  const kpisEl = document.getElementById('inventario-kpis');
-  if (kpisEl) {
-    kpisEl.innerHTML = `
-      <div class="kpi-card"><div class="kpi-label"><span>Disponibles</span></div><div class="kpi-value">${countDisp} carros</div><div class="kpi-sub">En Compra, Alistamiento y Publicados</div></div>
-      <div class="kpi-card kpi-purple"><div class="kpi-label"><span>Publicados</span></div><div class="kpi-value" style="color:#38bdf8;">${countPub}</div><div class="kpi-sub">Listos para venta</div></div>
-      <div class="kpi-card kpi-amber"><div class="kpi-label"><span>En Compra / Alistamiento</span></div><div class="kpi-value" style="color:#fcd34d;">${countEnCompra + countAlist}</div><div class="kpi-sub">Compra: ${countEnCompra} • Alist.: ${countAlist}</div></div>
-      <div class="kpi-card kpi-green"><div class="kpi-label"><span>Vendidos</span></div><div class="kpi-value" style="color:#34d399;">${countVend}</div><div class="kpi-sub">Anulados: ${countAnul}</div></div>
-    `;
-  }
-
   const tabsEl = document.getElementById('inventory-status-tabs');
   if (tabsEl) {
     const tabs = [
-      { id: 'DISPONIBLES', label: 'Disponibles', count: countDisp },
+      { id: 'TODOS', label: 'Todos', count: allVehs.length },
       { id: 'EN_COMPRA', label: 'En Compra', count: countEnCompra },
       { id: 'ALISTAMIENTO', label: 'Alistamiento', count: countAlist },
-      { id: 'PUBLICADO', label: 'Publicados', count: countPub },
-      { id: 'VENDIDO', label: 'Vendidos', count: countVend },
-      { id: 'ANULADO', label: 'Anulados', count: countAnul }
+      { id: 'PUBLICADO', label: 'Publicado', count: countPub },
+      { id: 'VENDIDO', label: 'Vendido', count: countVend },
+      { id: 'ANULADO', label: 'Anulado', count: countAnul }
     ];
     tabsEl.innerHTML = tabs
       .map(
@@ -70,8 +60,8 @@ function renderInventory() {
 
   const filtered = allVehs.filter((v) => {
     const matchTab =
-      currentInventoryStatusTab === 'DISPONIBLES'
-        ? ['EN_COMPRA', 'ALISTAMIENTO', 'PUBLICADO'].includes(v.status)
+      currentInventoryStatusTab === 'TODOS' || currentInventoryStatusTab === 'DISPONIBLES'
+        ? (currentInventoryStatusTab === 'TODOS' ? true : ['EN_COMPRA', 'ALISTAMIENTO', 'PUBLICADO'].includes(v.status))
         : v.status === currentInventoryStatusTab;
     const seller = getContactById(v.seller_contact_id);
     const buyer = getContactById(v.buyer_contact_id);
@@ -106,7 +96,7 @@ function renderInventory() {
         : `<span class="badge condicion-usado" style="font-size:10px;">Sin seguro</span>`;
 
       const peritajeBtn = v.inspection_id
-        ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeModal('${v.inspection_id}', true)">Ver Peritaje</button>`
+        ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${v.inspection_id}')">Ver Peritaje</button>`
         : v.status !== 'ANULADO'
         ? `<button class="btn btn-success btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}')">Realizar peritaje</button>`
         : '';
@@ -142,6 +132,7 @@ function renderInventory() {
               <button class="btn btn-primary btn-sm" onclick="openVehicleExpensesModal('${v.id}')">
                 Gastos ${pendingCount > 0 ? `(${pendingCount} pend.)` : ''}
               </button>
+              <button class="btn btn-outline btn-sm" onclick="openTransferSheetModal('${v.id}')">Gastos de Traspaso (Cliente)</button>
               ${peritajeBtn}
               <button class="btn btn-outline btn-sm" onclick="openVehicleModal('${v.id}')">Editar</button>
               ${v.status !== 'ANULADO' ? `<button class="btn btn-danger-ghost btn-sm" onclick="annulOrDeleteVehicle('${v.id}')" title="Anular / Eliminar">✕</button>` : ''}
@@ -257,15 +248,37 @@ function renderVehicleFundingRows() {
   updateVehicleValidatorSelectorVisibility();
 }
 
+function recalcAutoParticipantCapitals() {
+  const purchasePrice = parseCurrencyInput(document.getElementById('veh-precio-compra')?.value);
+  if (purchasePrice <= 0 || currentVehicleFundingRows.length === 0) return;
+
+  let sumSociosCap = 0;
+  currentVehicleFundingRows.forEach((r) => {
+    if (!r.manualCap) {
+      const pct = Math.max(0, Number(r.profit_percentage) || 0);
+      r.capital_amount = Math.round(purchasePrice * (pct / 100));
+    }
+    sumSociosCap += Number(r.capital_amount) || 0;
+  });
+
+  const ownCapEl = document.getElementById('veh-capital-carlos');
+  if (ownCapEl && !ownCapEl.dataset.manualEdited) {
+    const remaining = Math.max(0, purchasePrice - sumSociosCap);
+    ownCapEl.value = formatNumberWithDots(remaining);
+  }
+}
+
 function addVehicleFundingRow() {
-  currentVehicleFundingRows.push({ contact_id: '', role: 'INVERSIONISTA', capital_amount: 0, profit_percentage: 50, manualPct: false });
-  recalcProportionalFundingPcts();
+  const count = currentVehicleFundingRows.length + 1;
+  const defaultPct = count === 1 ? 50 : Number((50 / count).toFixed(1));
+  currentVehicleFundingRows.push({ contact_id: '', role: 'INVERSIONISTA', capital_amount: 0, profit_percentage: defaultPct, manualPct: false, manualCap: false });
+  recalcAutoParticipantCapitals();
   renderVehicleFundingRows();
 }
 
 function removeVehicleFundingRow(idx) {
   currentVehicleFundingRows.splice(idx, 1);
-  recalcProportionalFundingPcts();
+  recalcAutoParticipantCapitals();
   renderVehicleFundingRows();
 }
 
@@ -280,8 +293,15 @@ function updateVehicleFundingRow(idx, field, val) {
   if (field === 'contact_id') {
     updateVehicleValidatorSelectorVisibility();
   }
-  if (field === 'profit_percentage') currentVehicleFundingRows[idx].manualPct = true;
+  if (field === 'profit_percentage') {
+    currentVehicleFundingRows[idx].manualPct = true;
+    currentVehicleFundingRows[idx].manualCap = false;
+    recalcAutoParticipantCapitals();
+    renderVehicleFundingRows();
+    return;
+  }
   if (field === 'capital_amount') {
+    currentVehicleFundingRows[idx].manualCap = true;
     recalcProportionalFundingPcts();
     const pctInputs = document.querySelectorAll('#veh-partner-funding-rows input[type="number"]');
     currentVehicleFundingRows.forEach((r, i) => {
@@ -411,19 +431,42 @@ async function saveVehicle(event) {
     return;
   }
 
-  // Resolver validador de gastos y negocio
+  // Alerta obligatoria de Prenda / Anotaciones al pasar a VENDIDO
+  let hasLienFlag = Boolean(document.getElementById('veh-has-lien').checked);
+  let lienEntityVal = hasLienFlag ? document.getElementById('veh-lien-entity').value.trim() : null;
+  let lienClearedOnSale = false;
+
+  if (status === 'VENDIDO' && (hasLienFlag || existing?.has_lien)) {
+    const entidadTxt = lienEntityVal || existing?.lien_entity || 'Entidad financiera';
+    const confirmedClear = confirm(
+      `⚠️ ALERTA DE PRENDA ACTIVA (${entidadTxt})\n\nEste vehículo tiene una prenda / anotación registrada.\n¿Ya se realizó el levantamiento / saneamiento de la prenda para completar la venta y el traspaso?\n\n• Pulsa ACEPTAR para desmarcar la prenda, limpiar la entidad y dejar registro en auditoría.\n• Pulsa CANCELAR si aún no se ha levantado la prenda.`
+    );
+    if (!confirmedClear) {
+      showToast('Venta pausada: levanta o sanea la prenda antes de marcar como VENDIDO.', 'warning');
+      return;
+    }
+    hasLienFlag = false;
+    lienEntityVal = null;
+    document.getElementById('veh-has-lien').checked = false;
+    document.getElementById('veh-lien-entity').value = '';
+    lienClearedOnSale = true;
+  }
+
+  // Resolver validador de gastos y negocio (guardando approver_user_id real cuando exista perfil vinculado)
   const valRaw = document.getElementById('veh-validator-select')?.value || 'CARLOS';
   let approver_user_id = State.user.id;
   let valMeta = { validator_type: 'CARLOS', validator_contact_id: null, validator_user_id: State.user.id, validator_label: 'Carlos (Cuenta Maestra)' };
   if (valRaw.startsWith('CONTACT:')) {
     const cid = valRaw.replace('CONTACT:', '');
     const cObj = getContactById(cid);
-    approver_user_id = null; // FK segura hasta que el socio enlace su auth.users
-    valMeta = { validator_type: 'CONTACT', validator_contact_id: cid, validator_user_id: null, validator_label: cObj ? cObj.name : 'Socio Validador' };
+    const linkedUid = findLinkedUserIdForContact(cObj);
+    approver_user_id = linkedUid || null;
+    valMeta = { validator_type: 'CONTACT', validator_contact_id: cid, validator_user_id: linkedUid, validator_label: cObj ? cObj.name : 'Socio Validador' };
   } else if (valRaw.startsWith('NAME:')) {
     const nm = valRaw.replace('NAME:', '');
-    approver_user_id = null;
-    valMeta = { validator_type: 'NAME', validator_contact_id: null, validator_user_id: null, validator_label: nm };
+    const linkedUid = findLinkedUserIdForContact({ name: nm });
+    approver_user_id = linkedUid || null;
+    valMeta = { validator_type: 'NAME', validator_contact_id: null, validator_user_id: linkedUid, validator_label: nm };
   }
 
   const matchedInsp = findInspectionsByPlate(plate)[0];
@@ -442,8 +485,8 @@ async function saveVehicle(event) {
     tecno_date: document.getElementById('veh-tecno').value || null,
     is_insured: Boolean(document.getElementById('veh-is-insured').checked),
     insurance_date: document.getElementById('veh-is-insured').checked ? (document.getElementById('veh-insurance-date').value || null) : null,
-    has_lien: Boolean(document.getElementById('veh-has-lien').checked),
-    lien_entity: document.getElementById('veh-has-lien').checked ? document.getElementById('veh-lien-entity').value.trim() : null,
+    has_lien: hasLienFlag,
+    lien_entity: lienEntityVal,
     seller_contact_id,
     buyer_contact_id: status === 'VENDIDO' ? buyer_contact_id : null,
     inspection_id,
@@ -469,19 +512,31 @@ async function saveVehicle(event) {
 
   const savedVehId = res.data.id;
 
+  if (lienClearedOnSale) {
+    await logAudit('LEVANTAMIENTO_PRENDA_VENTA', savedVehId, 'Prenda desmarcada al confirmar venta y traspaso', {
+      plate,
+      previous_lien: existing?.lien_entity || ''
+    });
+  }
+
   await sb.from('vehicle_participants').delete().eq('vehicle_id', savedVehId);
   const validRows = currentVehicleFundingRows.filter((r) => r.contact_id);
   if (validRows.length > 0) {
     await sb.from('vehicle_participants').insert(
-      validRows.map((r) => ({
-        owner_id: State.user.id,
-        vehicle_id: savedVehId,
-        contact_id: r.contact_id,
-        role: r.role || 'INVERSIONISTA',
-        capital_amount: Number(r.capital_amount) || 0,
-        profit_percentage: Number(r.profit_percentage) || 0,
-        invitation_status: 'ACEPTADA'
-      }))
+      validRows.map((r) => {
+        const contactObj = getContactById(r.contact_id);
+        const linkedUid = findLinkedUserIdForContact(contactObj);
+        return {
+          owner_id: State.user.id,
+          vehicle_id: savedVehId,
+          contact_id: r.contact_id,
+          linked_user_id: linkedUid || null,
+          role: r.role || 'INVERSIONISTA',
+          capital_amount: Number(r.capital_amount) || 0,
+          profit_percentage: Number(r.profit_percentage) || 0,
+          invitation_status: 'ACEPTADA'
+        };
+      })
     );
   }
 

@@ -84,10 +84,15 @@ function calculateVehicleFinancials(veh) {
 }
 
 function getPartnerContacts() {
+  const linkedIds = new Set([
+    ...(State.vehicle_participants || []).map((p) => p.contact_id),
+    ...(State.partner_movements || []).map((m) => m.contact_id)
+  ]);
   return (State.contacts || []).filter(
     (c) =>
-      Array.isArray(c.tags) &&
-      (c.tags.includes('Inversionista') || c.tags.includes('Socio de Negocio'))
+      linkedIds.has(c.id) ||
+      (Array.isArray(c.tags) &&
+        (c.tags.includes('Inversionista') || c.tags.includes('Socio de Negocio')))
   );
 }
 
@@ -405,7 +410,12 @@ function renderPartnersSheet() {
                     <div>${formatCOP(fin.gananciaNeta)}</div>
                     <div style="font-size:11px; font-weight:600; color:var(--text-muted);">Carlos: ${formatCOP(fin.miGananciaNeta)} • Socios: ${formatCOP(fin.totalPagosSocios)}</div>
                   </td>
-                  <td><button class="btn btn-outline btn-sm" onclick="openVehicleExpensesModal('${v.id}')">Gastos / Liquidar</button></td>
+                  <td>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                      <button class="btn btn-outline btn-sm" onclick="openVehicleExpensesModal('${v.id}')">Gastos</button>
+                      <button class="btn btn-primary btn-sm" onclick="printSettlementPDF('${v.id}')">Liquidación PDF</button>
+                    </div>
+                  </td>
                 </tr>
               `;
             })
