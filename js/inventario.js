@@ -5,11 +5,32 @@
 // - Socios de Negocio operativos restringidos a Henry Cuellar y Adriana Ángel
 // - Validador de gastos y negocio + flujo PENDIENTE / APROBADO / RECHAZADO
 // ============================================================================
+const ALLOWED_VEHICLE_STATUSES = ['EN_COMPRA', 'ALISTAMIENTO', 'PUBLICADO', 'VENDIDO', 'ANULADO'];
 let currentInventoryStatusTab = 'TODOS';
 let currentVehicleFundingRows = [];
 
+function normalizeVehicleStatus(st) {
+  const clean = String(st || '').trim().toUpperCase().replace(/\s+/g, '_');
+  return ALLOWED_VEHICLE_STATUSES.includes(clean) ? clean : 'EN_COMPRA';
+}
+
+function sanitizeNullableDate(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s || s === 'null' || s === 'undefined') return null;
+  return s;
+}
+
+function sanitizeNullableUuid(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s || s === 'null' || s === 'undefined') return null;
+  return s;
+}
+
 function setInventoryStatusTab(tab) {
-  currentInventoryStatusTab = tab || 'DISPONIBLES';
+  const clean = String(tab || 'TODOS').trim().toUpperCase();
+  currentInventoryStatusTab = clean === 'TODOS' || ALLOWED_VEHICLE_STATUSES.includes(clean) ? clean : 'TODOS';
   renderInventory();
 }
 
@@ -28,13 +49,13 @@ function openPeritajeForInventoryVehicle(vehId) {
 function renderInventory() {
   const allVehs = State.vehicles || [];
   const search = (document.getElementById('filter-veh-search')?.value || '').toLowerCase().trim();
+  const activeTab = String(currentInventoryStatusTab || 'TODOS').trim().toUpperCase();
 
-  const countEnCompra = allVehs.filter((v) => v.status === 'EN_COMPRA').length;
-  const countAlist = allVehs.filter((v) => v.status === 'ALISTAMIENTO').length;
-  const countPub = allVehs.filter((v) => v.status === 'PUBLICADO').length;
-  const countVend = allVehs.filter((v) => v.status === 'VENDIDO').length;
-  const countAnul = allVehs.filter((v) => v.status === 'ANULADO').length;
-  const countDisp = countEnCompra + countAlist + countPub;
+  const countEnCompra = allVehs.filter((v) => normalizeVehicleStatus(v.status) === 'EN_COMPRA').length;
+  const countAlist = allVehs.filter((v) => normalizeVehicleStatus(v.status) === 'ALISTAMIENTO').length;
+  const countPub = allVehs.filter((v) => normalizeVehicleStatus(v.status) === 'PUBLICADO').length;
+  const countVend = allVehs.filter((v) => normalizeVehicleStatus(v.status) === 'VENDIDO').length;
+  const countAnul = allVehs.filter((v) => normalizeVehicleStatus(v.status) === 'ANULADO').length;
 
   const tabsEl = document.getElementById('inventory-status-tabs');
   if (tabsEl) {
@@ -49,7 +70,7 @@ function renderInventory() {
     tabsEl.innerHTML = tabs
       .map(
         (t) => `
-        <button class="status-tab-pill ${currentInventoryStatusTab === t.id ? 'active' : ''}" onclick="setInventoryStatusTab('${t.id}')">
+        <button class="status-tab-pill ${activeTab === t.id ? 'active' : ''}" onclick="setInventoryStatusTab('${t.id}')">
           <span>${t.label}</span>
           <span class="status-tab-count">${t.count}</span>
         </button>
@@ -59,10 +80,8 @@ function renderInventory() {
   }
 
   const filtered = allVehs.filter((v) => {
-    const matchTab =
-      currentInventoryStatusTab === 'TODOS' || currentInventoryStatusTab === 'DISPONIBLES'
-        ? (currentInventoryStatusTab === 'TODOS' ? true : ['EN_COMPRA', 'ALISTAMIENTO', 'PUBLICADO'].includes(v.status))
-        : v.status === currentInventoryStatusTab;
+    const vehStatus = normalizeVehicleStatus(v.status);
+    const matchTab = activeTab === 'TODOS' ? true : vehStatus === activeTab;
     const seller = getContactById(v.seller_contact_id);
     const buyer = getContactById(v.buyer_contact_id);
     const blob = [v.plate, v.brand, v.model, v.year, seller?.name, buyer?.name].join(' ').toLowerCase();
@@ -400,21 +419,40 @@ function openVehicleModal(vehId = null, prefill = null) {
 
 async function saveVehicle(event) {
   event.preventDefault();
-  if (!sb || !State.user) return;
+  if (!sb) {
+    alert('Error de conexión: no se pudo conectar con el servidor. Recarga la página e intenta de nuevo.');
+    return;
+  }
 
-  const id = document.getElementById('veh-id').value;
+  let activeUser = State.user;
+  if (!activeUser?.id) {
+    const { data: authData } = await sb.auth.getUser();
+    activeUser = authData?.user || null;
+    if (activeUser) State.user = activeUser;
+  }
+  if (!activeUser?.id) {
+    alert('Tu sesión ha expirado. Por favor vuelve a iniciar sesión antes de guardar el vehículo.');
+    return;
+  }
+
+  const id = sanitizeNullableUuid(document.getElementById('veh-id').value);
   const existing = id ? (State.vehicles || []).find((x) => x.id === id) : null;
-  const status = document.getElementById('veh-estado').value;
-  const plate = document.getElementById('veh-placa').value.toUpperCase().trim();
-  const seller_contact_id = document.getElementById('veh-seller-contact-id').value || null;
-  const buyer_contact_id = document.getElementById('veh-buyer-contact-id').value || null;
+  const status = normalizeVehicleStatus(document.getElementById('veh-estado').value);
+  const plate = String(document.getElementById('veh-placa').value || '').toUpperCase().trim();
+  const seller_contact_id = sanitizeNullableUuid(document.getElementById('veh-seller-contact-id').value);
+  const buyer_contact_id = sanitizeNullableUuid(document.getElementById('veh-buyer-contact-id').value);
 
   const purchase_price = parseCurrencyInput(document.getElementById('veh-precio-compra').value);
   const own_capital = parseCurrencyInput(document.getElementById('veh-capital-carlos').value);
   const published_price = parseCurrencyInput(document.getElementById('veh-precio-publicado').value);
   const sale_price = parseCurrencyInput(document.getElementById('veh-precio-venta').value);
-  const purchase_location_id = document.getElementById('veh-purchase-location-id').value || null;
-  const sale_location_id = document.getElementById('veh-sale-location-id').value || null;
+  const purchase_location_id = sanitizeNullableUuid(document.getElementById('veh-purchase-location-id').value);
+  const sale_location_id = sanitizeNullableUuid(document.getElementById('veh-sale-location-id').value);
+
+  if (!plate) {
+    showToast('Debes ingresar la placa del vehículo.', 'warning');
+    return;
+  }
 
   if (status !== 'EN_COMPRA' && status !== 'ANULADO' && purchase_price <= 0) {
     showToast('Para pasar a ALISTAMIENTO/PUBLICADO/VENDIDO ingresa el Precio de Compra y origen del capital.', 'warning');
@@ -433,7 +471,7 @@ async function saveVehicle(event) {
 
   // Alerta obligatoria de Prenda / Anotaciones al pasar a VENDIDO
   let hasLienFlag = Boolean(document.getElementById('veh-has-lien').checked);
-  let lienEntityVal = hasLienFlag ? document.getElementById('veh-lien-entity').value.trim() : null;
+  let lienEntityVal = hasLienFlag ? (document.getElementById('veh-lien-entity').value.trim() || null) : null;
   let lienClearedOnSale = false;
 
   if (status === 'VENDIDO' && (hasLienFlag || existing?.has_lien)) {
@@ -452,28 +490,34 @@ async function saveVehicle(event) {
     lienClearedOnSale = true;
   }
 
-  // Resolver validador de gastos y negocio (guardando approver_user_id real cuando exista perfil vinculado)
+  // Resolver validador de gastos y negocio (guardando approver_user_id real o null)
   const valRaw = document.getElementById('veh-validator-select')?.value || 'CARLOS';
-  let approver_user_id = State.user.id;
-  let valMeta = { validator_type: 'CARLOS', validator_contact_id: null, validator_user_id: State.user.id, validator_label: 'Carlos (Cuenta Maestra)' };
+  let approver_user_id = sanitizeNullableUuid(activeUser.id);
+  let valMeta = { validator_type: 'CARLOS', validator_contact_id: null, validator_user_id: activeUser.id, validator_label: 'Carlos (Cuenta Maestra)' };
   if (valRaw.startsWith('CONTACT:')) {
-    const cid = valRaw.replace('CONTACT:', '');
+    const cid = sanitizeNullableUuid(valRaw.replace('CONTACT:', ''));
     const cObj = getContactById(cid);
-    const linkedUid = findLinkedUserIdForContact(cObj);
-    approver_user_id = linkedUid || null;
+    const linkedUid = sanitizeNullableUuid(findLinkedUserIdForContact(cObj));
+    approver_user_id = linkedUid;
     valMeta = { validator_type: 'CONTACT', validator_contact_id: cid, validator_user_id: linkedUid, validator_label: cObj ? cObj.name : 'Socio Validador' };
   } else if (valRaw.startsWith('NAME:')) {
     const nm = valRaw.replace('NAME:', '');
-    const linkedUid = findLinkedUserIdForContact({ name: nm });
-    approver_user_id = linkedUid || null;
+    const linkedUid = sanitizeNullableUuid(findLinkedUserIdForContact({ name: nm }));
+    approver_user_id = linkedUid;
     valMeta = { validator_type: 'NAME', validator_contact_id: null, validator_user_id: linkedUid, validator_label: nm };
   }
 
   const matchedInsp = findInspectionsByPlate(plate)[0];
-  const inspection_id = document.getElementById('veh-inspection-id').value || existing?.inspection_id || matchedInsp?.id || null;
+  const inspection_id = sanitizeNullableUuid(
+    document.getElementById('veh-inspection-id').value || existing?.inspection_id || matchedInsp?.id
+  );
+
+  const isInsured = Boolean(document.getElementById('veh-is-insured').checked);
+  const rawPurchasedAt = sanitizeNullableDate(document.getElementById('veh-fecha-compra').value);
+  const rawSoldAt = sanitizeNullableDate(document.getElementById('veh-fecha-venta').value);
 
   const payload = {
-    owner_id: State.user.id,
+    owner_id: activeUser.id,
     plate,
     brand: document.getElementById('veh-brand').value.trim(),
     model: document.getElementById('veh-model').value.trim(),
@@ -481,10 +525,10 @@ async function saveVehicle(event) {
     color: document.getElementById('veh-color').value.trim(),
     mileage: parseCurrencyInput(document.getElementById('veh-kilometraje').value),
     status,
-    soat_date: document.getElementById('veh-soat').value || null,
-    tecno_date: document.getElementById('veh-tecno').value || null,
-    is_insured: Boolean(document.getElementById('veh-is-insured').checked),
-    insurance_date: document.getElementById('veh-is-insured').checked ? (document.getElementById('veh-insurance-date').value || null) : null,
+    soat_date: sanitizeNullableDate(document.getElementById('veh-soat').value),
+    tecno_date: sanitizeNullableDate(document.getElementById('veh-tecno').value),
+    is_insured: isInsured,
+    insurance_date: isInsured ? sanitizeNullableDate(document.getElementById('veh-insurance-date').value) : null,
     has_lien: hasLienFlag,
     lien_entity: lienEntityVal,
     seller_contact_id,
@@ -497,63 +541,99 @@ async function saveVehicle(event) {
     purchase_location_id,
     sale_location_id: status === 'VENDIDO' ? sale_location_id : null,
     approver_user_id,
-    purchased_at: document.getElementById('veh-fecha-compra').value || (status !== 'EN_COMPRA' ? getTodayISO() : null),
-    sold_at: status === 'VENDIDO' ? (document.getElementById('veh-fecha-venta').value || getTodayISO()) : null
+    purchased_at: rawPurchasedAt || (status !== 'EN_COMPRA' && status !== 'ANULADO' ? getTodayISO() : null),
+    sold_at: status === 'VENDIDO' ? (rawSoldAt || getTodayISO()) : null
   };
 
-  const res = id
-    ? await sb.from('vehicles').update(payload).eq('id', id).select().single()
-    : await sb.from('vehicles').insert(payload).select().single();
+  try {
+    const res = id
+      ? await sb.from('vehicles').update(payload).eq('id', id).select().single()
+      : await sb.from('vehicles').insert(payload).select().single();
 
-  if (res.error || !res.data) {
-    showToast('Error guardando vehículo: ' + (res.error?.message || ''), 'error');
-    return;
-  }
+    if (res.error || !res.data) {
+      const errDetail = res.error
+        ? `${res.error.message}${res.error.details ? ' — ' + res.error.details : ''}${res.error.hint ? ' (' + res.error.hint + ')' : ''}`
+        : 'No se recibió respuesta del servidor.';
+      console.error('Error guardando vehículo en vehicles:', res.error, payload);
+      showToast('Error guardando vehículo: ' + errDetail, 'error');
+      alert(`No se pudo guardar el vehículo ${plate}.\n\nDetalle del error:\n${errDetail}`);
+      return;
+    }
 
-  const savedVehId = res.data.id;
+    const savedVehId = res.data.id;
 
-  if (lienClearedOnSale) {
-    await logAudit('LEVANTAMIENTO_PRENDA_VENTA', savedVehId, 'Prenda desmarcada al confirmar venta y traspaso', {
-      plate,
-      previous_lien: existing?.lien_entity || ''
-    });
-  }
+    if (lienClearedOnSale) {
+      await logAudit('LEVANTAMIENTO_PRENDA_VENTA', savedVehId, 'Prenda desmarcada al confirmar venta y traspaso', {
+        plate,
+        previous_lien: existing?.lien_entity || ''
+      });
+    }
 
-  await sb.from('vehicle_participants').delete().eq('vehicle_id', savedVehId);
-  const validRows = currentVehicleFundingRows.filter((r) => r.contact_id);
-  if (validRows.length > 0) {
-    await sb.from('vehicle_participants').insert(
-      validRows.map((r) => {
-        const contactObj = getContactById(r.contact_id);
-        const linkedUid = findLinkedUserIdForContact(contactObj);
+    const delPartRes = await sb.from('vehicle_participants').delete().eq('vehicle_id', savedVehId);
+    if (delPartRes.error) {
+      console.error('Error limpiando participantes previos:', delPartRes.error);
+      showToast('Aviso al actualizar socios: ' + delPartRes.error.message, 'warning');
+    }
+
+    const validRows = currentVehicleFundingRows.filter((r) => sanitizeNullableUuid(r.contact_id));
+    if (validRows.length > 0) {
+      const partPayload = validRows.map((r) => {
+        const contactIdClean = sanitizeNullableUuid(r.contact_id);
+        const contactObj = getContactById(contactIdClean);
+        const linkedUid = sanitizeNullableUuid(findLinkedUserIdForContact(contactObj));
         return {
-          owner_id: State.user.id,
+          owner_id: activeUser.id,
           vehicle_id: savedVehId,
-          contact_id: r.contact_id,
-          linked_user_id: linkedUid || null,
+          contact_id: contactIdClean,
+          linked_user_id: linkedUid,
           role: r.role || 'INVERSIONISTA',
           capital_amount: Number(r.capital_amount) || 0,
           profit_percentage: Number(r.profit_percentage) || 0,
           invitation_status: 'ACEPTADA'
         };
-      })
-    );
-  }
+      });
+      const insPartRes = await sb.from('vehicle_participants').insert(partPayload);
+      if (insPartRes.error) {
+        const pErr = `${insPartRes.error.message}${insPartRes.error.details ? ' — ' + insPartRes.error.details : ''}`;
+        console.error('Error guardando vehicle_participants:', insPartRes.error, partPayload);
+        showToast('Vehículo guardado, pero falló guardar socios: ' + pErr, 'error');
+        alert(`El vehículo ${plate} se guardó, pero ocurrió un error al guardar los socios participantes:\n\n${pErr}`);
+        await loadAllFromSupabase(true);
+        renderInventory();
+        return;
+      }
+    }
 
-  if (validRows.some((r) => r.role === 'SOCIO_NEGOCIO')) {
-    await logAudit('SET_VALIDADOR', savedVehId, `Validador asignado: ${valMeta.validator_label}`, valMeta);
-  }
+    if (validRows.some((r) => r.role === 'SOCIO_NEGOCIO')) {
+      await logAudit('SET_VALIDADOR', savedVehId, `Validador asignado: ${valMeta.validator_label}`, valMeta);
+    }
 
-  if (purchase_location_id && own_capital > 0 && (!existing || existing.purchase_location_id !== purchase_location_id)) {
-    await adjustMoneyLocationBalanceDB(purchase_location_id, -own_capital);
-  }
-  if (status === 'VENDIDO' && sale_location_id && sale_price > 0 && (!existing || existing.status !== 'VENDIDO')) {
-    await adjustMoneyLocationBalanceDB(sale_location_id, sale_price);
-  }
+    if (purchase_location_id && own_capital > 0 && (!existing || existing.purchase_location_id !== purchase_location_id)) {
+      await adjustMoneyLocationBalanceDB(purchase_location_id, -own_capital);
+    }
+    if (status === 'VENDIDO' && sale_location_id && sale_price > 0 && (!existing || existing.status !== 'VENDIDO')) {
+      await adjustMoneyLocationBalanceDB(sale_location_id, sale_price);
+    }
 
-  await loadAllFromSupabase(true);
-  closeModal('modal-vehicle');
-  showToast(`Vehículo ${plate} guardado en Supabase`);
+    // Asegurar que la pestaña activa y el buscador permitan ver el vehículo recién guardado
+    const curTab = String(currentInventoryStatusTab || 'TODOS').trim().toUpperCase();
+    if (curTab !== 'TODOS' && curTab !== status) {
+      currentInventoryStatusTab = 'TODOS';
+    }
+    const searchInput = document.getElementById('filter-veh-search');
+    if (searchInput && searchInput.value.trim() && !plate.toLowerCase().includes(searchInput.value.trim().toLowerCase())) {
+      searchInput.value = '';
+    }
+
+    await loadAllFromSupabase(true);
+    renderInventory();
+    closeModal('modal-vehicle');
+    showToast(`Vehículo ${plate} guardado correctamente`);
+  } catch (err) {
+    console.error('Excepción inesperada en saveVehicle:', err);
+    showToast('Error inesperado guardando vehículo: ' + (err?.message || err), 'error');
+    alert(`Ocurrió un error inesperado al guardar el vehículo ${plate}:\n\n${err?.message || err}`);
+  }
 }
 
 async function annulOrDeleteVehicle(vehId) {
