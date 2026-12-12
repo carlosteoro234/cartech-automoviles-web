@@ -277,6 +277,99 @@ function setSyncStatusUI(text, isOk = true) {
     : 'rgba(239, 68, 68, 0.4)';
 }
 
+function getCurrentTimeHHMM() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function showConnectionBanner(message, type = 'error') {
+  let banner = document.getElementById('cartech-connection-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'cartech-connection-banner';
+    banner.style.cssText =
+      'position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:9998; padding:10px 16px; border-radius:10px; font-size:12.5px; font-weight:700; box-shadow:0 10px 28px rgba(0,0,0,0.45); max-width:92vw; text-align:center; display:flex; align-items:center; gap:10px;';
+    document.body.appendChild(banner);
+  }
+  const styles =
+    type === 'warning'
+      ? { bg: '#78350f', border: '#f59e0b', color: '#fef3c7' }
+      : { bg: '#7f1d1d', border: '#ef4444', color: '#fee2e2' };
+  banner.style.background = styles.bg;
+  banner.style.border = `1px solid ${styles.border}`;
+  banner.style.color = styles.color;
+  banner.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" onclick="hideConnectionBanner()" style="background:rgba(255,255,255,0.16); color:inherit; border:none; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;">Cerrar</button>`;
+  banner.style.display = 'flex';
+}
+
+function hideConnectionBanner() {
+  const banner = document.getElementById('cartech-connection-banner');
+  if (banner) banner.style.display = 'none';
+}
+
+function reportSupabaseError(error, actionLabel = 'guardar los datos') {
+  const rawMsg = String(error?.message || error?.details || error || '').trim();
+  const code = String(error?.code || '');
+  const lower = rawMsg.toLowerCase();
+
+  console.error(`[Supabase Error] ${actionLabel}:`, error);
+
+  const isOffline =
+    navigator.onLine === false ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('network request failed');
+
+  if (isOffline) {
+    setSyncStatusUI('Sin conexión', false);
+    showConnectionBanner(`Sin conexión a internet al ${actionLabel}. Tus cambios NO se guardaron.`, 'error');
+    showToast(`Sin conexión al ${actionLabel}. Revisa tu internet.`, 'error');
+    return;
+  }
+
+  const isRlsDenied =
+    code === '42501' ||
+    lower.includes('row-level security') ||
+    lower.includes('permission denied') ||
+    lower.includes('not allowed');
+
+  if (isRlsDenied) {
+    showConnectionBanner(`Permiso denegado por seguridad al ${actionLabel}.`, 'warning');
+    showToast(`No tienes permiso en la base de datos para ${actionLabel}.`, 'error');
+    return;
+  }
+
+  const isAuthExpired = code === 'PGRST301' || lower.includes('jwt') || lower.includes('expired');
+  if (isAuthExpired) {
+    setSyncStatusUI('Sesión expirada', false);
+    showConnectionBanner('Tu sesión expiró. Cierra e inicia sesión de nuevo para continuar.', 'warning');
+    showToast('Sesión expirada. Vuelve a iniciar sesión.', 'error');
+    return;
+  }
+
+  setSyncStatusUI('Error al guardar', false);
+  showConnectionBanner(`Error al ${actionLabel}: ${rawMsg || 'Intenta nuevamente.'}`, 'error');
+  showToast(`Error al ${actionLabel}: ${rawMsg || 'Error inesperado'}`, 'error');
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    setSyncStatusUI('Sin conexión', false);
+    showConnectionBanner('Se perdió la conexión a internet. Los cambios no se guardarán hasta reconectar.', 'error');
+  });
+  window.addEventListener('online', () => {
+    hideConnectionBanner();
+    setSyncStatusUI('Reconectando...', true);
+    showToast('Conexión a internet restablecida. Sincronizando...', 'info');
+    if (typeof loadAllFromSupabase === 'function' && State.user) {
+      loadAllFromSupabase(true);
+    }
+  });
+}
+
 // ============================================================================
 // CARGA COMPLETA DESDE SUPABASE (TODAS LAS TABLAS EN PARALELO)
 // ============================================================================
@@ -319,9 +412,7 @@ async function loadAllFromSupabase(silent = false) {
       .map((r) => r.error)
       .filter(Boolean);
     if (errors.length > 0) {
-      console.error('Supabase load errors:', errors);
-      setSyncStatusUI('Error de conexión', false);
-      showToast('Error consultando Supabase: ' + errors[0].message, 'error');
+      reportSupabaseError(errors[0], 'consultar los datos en Supabase');
       return false;
     }
 
@@ -339,13 +430,13 @@ async function loadAllFromSupabase(silent = false) {
     State.transfer_sheets = trfRes.error ? [] : (trfRes.data || []);
     State.audit_logs = audRes.data || [];
 
-    setSyncStatusUI(IS_PROD_ENV ? 'Producción • Supabase' : 'PRUEBAS • Supabase', true);
+    hideConnectionBanner();
+    const baseLabel = IS_PROD_ENV ? 'Producción • Supabase' : 'PRUEBAS • Supabase';
+    setSyncStatusUI(`${baseLabel} · ${getCurrentTimeHHMM()}`, true);
     if (typeof updateAllViews === 'function') updateAllViews();
     return true;
   } catch (err) {
-    console.error(err);
-    setSyncStatusUI('Sin conexión', false);
-    if (!silent) showToast('No se pudo conectar a Supabase', 'error');
+    reportSupabaseError(err, 'conectar con Supabase');
     return false;
   }
 }
@@ -367,19 +458,20 @@ async function logAudit(action, vehicleId = null, reason = '', changes = {}) {
 }
 
 async function adjustMoneyLocationBalanceDB(locationId, delta) {
-  if (!locationId || !delta) return;
+  if (!locationId || !delta) return true;
   const loc = getMoneyLocationById(locationId);
-  if (!loc) return;
+  if (!loc) return false;
   const newBalance = (Number(loc.balance) || 0) + Number(delta);
   const { error } = await sb
     .from('money_locations')
     .update({ balance: newBalance, updated_at: new Date().toISOString() })
     .eq('id', locationId);
   if (error) {
-    showToast('Error actualizando saldo de cuenta: ' + error.message, 'error');
-  } else {
-    loc.balance = newBalance;
+    reportSupabaseError(error, `actualizar saldo de ${loc.name}`);
+    return false;
   }
+  loc.balance = newBalance;
+  return true;
 }
 
 function populateMoneyLocationsSelect(selectId, selectedId = '', includeEmpty = true, emptyLabel = '-- No mover mis cuentas --') {

@@ -1,14 +1,31 @@
 // ============================================================================
-// CONFIGURACIÓN SUPABASE — CARTECH AUTOMÓVILES (AUTO-DETECCIÓN DE ENTORNO)
+// CONFIGURACIÓN SUPABASE — CARTECH AUTOMÓVILES (DETECCIÓN ESTRICTA DE ENTORNO)
 // Usa únicamente llave pública (publishable/anon). NUNCA usar service_role aquí.
 // ============================================================================
 (function () {
+  const PROD_ORIGIN = 'https://ornate-vacherin-b1aa01.netlify.app';
+  const PROD_HOST = 'ornate-vacherin-b1aa01.netlify.app';
+
+  const origin = (window.location.origin || '').toLowerCase().replace(/\/+$/, '');
   const host = (window.location.hostname || '').toLowerCase();
-  const isProd = host.includes('netlify.app');
+
+  // Bloqueo de vistas previas de despliegue en Netlify (*.netlify.app distinto al dominio oficial)
+  const isUnauthorizedNetlifyPreview = host.endsWith('.netlify.app') && host !== PROD_HOST;
+  if (isUnauthorizedNetlifyPreview) {
+    window.IS_PROD_ENV = false;
+    window.BLOCKED_PREVIEW_ENV = true;
+    window.ENV_LABEL = 'Vista previa bloqueada';
+    window.SUPABASE_URL = '';
+    window.sb = null;
+    console.error('Seguridad Cartech: Vista previa de Netlify bloqueada para proteger Producción.');
+    return;
+  }
+
+  const isProd = origin === PROD_ORIGIN && host === PROD_HOST;
 
   const SUPABASE_CONFIG = isProd
     ? {
-        // PRODUCCIÓN (Netlify) — Completar cuando se apruebe la fase de Pruebas
+        // PRODUCCIÓN (Netlify oficial) — Completar en Fase 2 cuando se apruebe Pruebas
         url: 'PEGA_AQUI_URL_PRODUCCION',
         key: 'PEGA_AQUI_LLAVE_PUBLICA_PRODUCCION',
         envLabel: 'Producción Cartech',
@@ -23,6 +40,7 @@
       };
 
   window.IS_PROD_ENV = SUPABASE_CONFIG.isProd;
+  window.BLOCKED_PREVIEW_ENV = false;
   window.ENV_LABEL = SUPABASE_CONFIG.envLabel;
   window.SUPABASE_URL = SUPABASE_CONFIG.url;
 

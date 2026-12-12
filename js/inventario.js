@@ -688,7 +688,11 @@ async function annulOrDeleteVehicle(vehId) {
 
   if (!movedMoney) {
     if (!confirm(`¿Eliminar el vehículo ${v.plate} (sin movimientos de dinero)?`)) return;
-    await sb.from('vehicles').delete().eq('id', vehId);
+    const { error } = await sb.from('vehicles').delete().eq('id', vehId);
+    if (error) {
+      reportSupabaseError(error, `eliminar el vehículo ${v.plate}`);
+      return;
+    }
     await loadAllFromSupabase(true);
     showToast('Vehículo eliminado');
     return;
@@ -700,12 +704,17 @@ async function annulOrDeleteVehicle(vehId) {
   if (v.purchase_location_id && Number(v.own_capital) > 0) {
     const loc = getMoneyLocationById(v.purchase_location_id);
     if (confirm(`¿Deseas reintegrar ${formatCOP(v.own_capital)} a la cuenta de origen "${loc ? loc.name : 'Cuenta'}"?`)) {
-      await adjustMoneyLocationBalanceDB(v.purchase_location_id, Number(v.own_capital));
+      const refundOk = await adjustMoneyLocationBalanceDB(v.purchase_location_id, Number(v.own_capital));
+      if (!refundOk) return;
       refunded = true;
     }
   }
 
-  await sb.from('vehicles').update({ status: 'ANULADO' }).eq('id', vehId);
+  const { error: annulErr } = await sb.from('vehicles').update({ status: 'ANULADO' }).eq('id', vehId);
+  if (annulErr) {
+    reportSupabaseError(annulErr, `anular el vehículo ${v.plate}`);
+    return;
+  }
   await logAudit('VEHICULO_ANULADO', vehId, refunded ? 'Anulado con reintegro' : 'Anulado sin reintegro', { plate: v.plate });
   await loadAllFromSupabase(true);
   showToast(`Vehículo ${v.plate} marcado como ANULADO`);
@@ -926,11 +935,16 @@ async function rejectVehicleExpense(vehId, expId) {
 async function removeVehicleExpense(vehId, expId) {
   const e = (State.vehicle_expenses || []).find((x) => x.id === expId);
   if (!e || !confirm(`¿Eliminar el gasto "${e.concept}"?`)) return;
-  await sb.from('vehicle_expenses').delete().eq('id', expId);
+  const { error } = await sb.from('vehicle_expenses').delete().eq('id', expId);
+  if (error) {
+    reportSupabaseError(error, `eliminar el gasto "${e.concept}"`);
+    return;
+  }
   if (e.approval_status === 'APROBADO' && e.paid_by_type === 'PROPIO' && e.money_location_id && Number(e.amount) > 0) {
     await adjustMoneyLocationBalanceDB(e.money_location_id, Number(e.amount));
   }
   await loadAllFromSupabase(true);
   const updatedVeh = (State.vehicles || []).find((x) => x.id === vehId);
   if (updatedVeh) renderVehicleExpensesModalContent(updatedVeh);
+  showToast('Gasto eliminado');
 }

@@ -89,7 +89,11 @@ async function mergeDuplicateContactGroup(keepId, removeId) {
   ]);
 
   // 3. Eliminar el duplicado
-  await sb.from('contacts').delete().eq('id', removeId);
+  const { error: delErr } = await sb.from('contacts').delete().eq('id', removeId);
+  if (delErr) {
+    reportSupabaseError(delErr, `eliminar el contacto duplicado "${rem.name}"`);
+    return;
+  }
   await logAudit('FUSION_CONTACTO', null, `Fusionado ${rem.name} en ${keep.name}`, { keepId, removeId });
   await loadAllFromSupabase(true);
   showToast(`Contactos fusionados en "${keep.name}"`);

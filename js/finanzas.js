@@ -483,13 +483,17 @@ async function savePartnerCapitalMovement(event) {
     movement_date
   });
   if (error) {
-    showToast('Error registrando movimiento: ' + error.message, 'error');
+    reportSupabaseError(error, 'registrar el movimiento de capital');
     return;
   }
 
   const currentBase = Number(c.capital_base) || 0;
   const newBase = tipo === 'AUMENTO_CAPITAL' ? currentBase + amount : Math.max(0, currentBase - amount);
-  await sb.from('contacts').update({ capital_base: newBase }).eq('id', contactId);
+  const { error: baseErr } = await sb.from('contacts').update({ capital_base: newBase }).eq('id', contactId);
+  if (baseErr) {
+    reportSupabaseError(baseErr, 'actualizar el capital base del socio');
+    return;
+  }
 
   await loadAllFromSupabase(true);
   document.getElementById('pcap-monto').value = '';
@@ -750,8 +754,13 @@ async function manualAdjustMoneyLocation(locId) {
 async function deleteMoneyLocation(locId) {
   const loc = getMoneyLocationById(locId);
   if (!loc || !confirm(`¿Eliminar la cuenta "${loc.name}"?`)) return;
-  await sb.from('money_locations').delete().eq('id', locId);
+  const { error } = await sb.from('money_locations').delete().eq('id', locId);
+  if (error) {
+    reportSupabaseError(error, `eliminar la cuenta "${loc.name}"`);
+    return;
+  }
   await loadAllFromSupabase(true);
+  showToast(`Cuenta "${loc.name}" eliminada`);
 }
 
 function openOwnExpenseModal() {
@@ -779,7 +788,7 @@ async function saveOwnExpense(event) {
   });
 
   if (error) {
-    showToast('Error guardando gasto propio: ' + error.message, 'error');
+    reportSupabaseError(error, 'guardar el gasto propio');
     return;
   }
 
@@ -795,7 +804,11 @@ async function saveOwnExpense(event) {
 async function deleteOwnExpense(expId) {
   const e = (State.own_expenses || []).find((x) => x.id === expId);
   if (!e || !confirm(`¿Eliminar el gasto "${e.concept}"?`)) return;
-  await sb.from('own_expenses').delete().eq('id', expId);
+  const { error } = await sb.from('own_expenses').delete().eq('id', expId);
+  if (error) {
+    reportSupabaseError(error, `eliminar el gasto "${e.concept}"`);
+    return;
+  }
   if (e.money_location_id && Number(e.amount) > 0) {
     await adjustMoneyLocationBalanceDB(e.money_location_id, Number(e.amount));
   }

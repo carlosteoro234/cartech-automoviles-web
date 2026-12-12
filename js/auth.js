@@ -25,8 +25,10 @@ function isMasterUser() {
 function isModuleAllowedForCurrentUser(moduleId) {
   if (!moduleId || moduleId === 'home') return true;
   if (isMasterUser()) return true;
+  // Módulo personal Gastos y Liquidez: exclusivo del usuario master
+  if (moduleId === 'gastos-propios') return false;
   const allowed = State.profile?.allowed_modules;
-  if (!Array.isArray(allowed) || allowed.length === 0) return true;
+  if (!Array.isArray(allowed) || allowed.length === 0) return false;
   // Normalizar posibles nombres legibles ('Finanzas' -> 'gastos-propios', 'Peritajes' -> 'peritaje', etc.)
   const mapAlias = {
     inventario: ['inventario', 'Inventario'],
@@ -76,9 +78,23 @@ async function applyAuthUIState() {
   const appShell = document.getElementById('app-shell');
   const envBadge = document.getElementById('auth-env-badge');
   if (envBadge) {
-    envBadge.textContent = IS_PROD_ENV
-      ? 'Producción Cartech • Supabase Auth'
-      : 'Entorno PRUEBAS • Supabase Auth';
+    envBadge.textContent = window.BLOCKED_PREVIEW_ENV
+      ? 'Vista previa bloqueada por seguridad'
+      : IS_PROD_ENV
+        ? 'Producción Cartech • Supabase Auth'
+        : 'Entorno PRUEBAS • Supabase Auth';
+  }
+
+  if (window.BLOCKED_PREVIEW_ENV) {
+    if (authScreen) authScreen.style.display = 'flex';
+    if (appShell) appShell.style.display = 'none';
+    const errBox = document.getElementById('auth-error-msg');
+    if (errBox) {
+      errBox.textContent =
+        'Acceso bloqueado: esta es una vista previa de Netlify. Usa únicamente el enlace oficial de Producción o Pruebas.';
+      errBox.style.display = 'block';
+    }
+    return;
   }
 
   if (isUserAuthenticated()) {
@@ -374,7 +390,10 @@ function initInactivityAutoLogout() {
 }
 
 async function initSupabaseAuth() {
-  if (!sb) return;
+  if (window.BLOCKED_PREVIEW_ENV || !sb) {
+    await applyAuthUIState();
+    return;
+  }
   initInactivityAutoLogout();
 
   const { data } = await sb.auth.getSession();
