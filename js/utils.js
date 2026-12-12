@@ -189,7 +189,10 @@ function escapeHtml(str) {
 }
 
 function closeModal(modalId) {
-  document.getElementById(modalId)?.classList.remove('open');
+  const el = document.getElementById(modalId);
+  if (!el) return;
+  el.dataset.dirty = 'false';
+  el.classList.remove('open');
 }
 
 function showToast(message, type = 'success') {
@@ -258,10 +261,35 @@ function getInspectionById(inspId) {
   return (State.inspections || []).find((i) => i.id === inspId) || null;
 }
 
-function findInspectionsByPlate(plate) {
+function getInspectionType(insp) {
+  if (!insp) return 'previo_compra';
+  const raw = insp.tipo_peritaje || insp.inspection_data?.tipo_peritaje || 'previo_compra';
+  return raw === 'cliente_final' ? 'cliente_final' : 'previo_compra';
+}
+
+function isInspectionFrozen(insp) {
+  if (!insp) return false;
+  if (insp.is_locked === true) return true;
+  if (getInspectionType(insp) === 'previo_compra') {
+    const norm = normalizePlate(insp.plate);
+    if (norm) {
+      const inActiveInventory = (State.vehicles || []).some(
+        (v) => v.status !== 'ANULADO' && normalizePlate(v.plate) === norm
+      );
+      if (inActiveInventory) return true;
+    }
+  }
+  return false;
+}
+
+function findInspectionsByPlate(plate, tipo = null) {
   const norm = normalizePlate(plate);
   if (!norm) return [];
-  return (State.inspections || []).filter((i) => normalizePlate(i.plate) === norm);
+  return (State.inspections || []).filter((i) => {
+    if (normalizePlate(i.plate) !== norm) return false;
+    if (tipo && getInspectionType(i) !== tipo) return false;
+    return true;
+  });
 }
 
 function setSyncStatusUI(text, isOk = true) {

@@ -74,7 +74,11 @@ function renderProspectsSheet() {
   tbody.innerHTML = filtered
     .map((p) => {
       const c = getContactById(p.contact_id);
-      const insp = getInspectionById(p.inspection_id) || (p.plate ? findInspectionsByPlate(p.plate)[0] : null);
+      const rawLinkedInsp = getInspectionById(p.inspection_id);
+      const insp =
+        (rawLinkedInsp && getInspectionType(rawLinkedInsp) === 'previo_compra' ? rawLinkedInsp : null) ||
+        (p.plate ? findInspectionsByPlate(p.plate, 'previo_compra')[0] : null);
+      const isInspFrozen = insp ? isInspectionFrozen(insp) : false;
       const cleanPhone = String(c?.phone || '').replace(/[^0-9]/g, '');
       const waPhone = cleanPhone.length === 10 ? `57${cleanPhone}` : cleanPhone;
       const waUrl = waPhone
@@ -86,7 +90,7 @@ function renderProspectsSheet() {
           ? `
             <div style="margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(15,23,42,0.7); border:1px solid ${insp ? 'rgba(16,185,129,0.35)' : 'var(--border-color)'};">
               <div style="font-size:11.5px; font-weight:700; color:${insp ? '#34d399' : '#94a3b8'};">
-                ${insp ? `Peritaje realizado (${insp.total_score || 0}%)` : 'Sin peritaje'}
+                ${insp ? `Peritaje Previo (${insp.total_score || 0}%)${isInspFrozen ? ' 🔒 Congelado' : ''}` : 'Sin peritaje previo'}
               </div>
               <div style="font-size:11.5px; color:#fcd34d; font-weight:700;">
                 Daños est.: ${formatCOP(insp?.estimated_repairs || 0)}
@@ -122,7 +126,7 @@ function renderProspectsSheet() {
               ${p.type === 'COMPRA'
                 ? `
                   <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                    <button class="btn btn-primary btn-sm" onclick="openPeritajeFromProspect('${p.id}')">${insp ? 'Editar Peritaje' : 'Crear Peritaje'}</button>
+                    <button class="btn btn-primary btn-sm" onclick="openPeritajeFromProspect('${p.id}')">${insp ? (isInspFrozen ? 'Ver Peritaje Previo' : 'Editar Peritaje Previo') : 'Crear Peritaje Previo'}</button>
                     ${insp ? `<button class="btn btn-success btn-sm" onclick="printPeritajePDF('${insp.id}')">PDF</button>` : ''}
                   </div>
                   <button class="btn btn-outline btn-sm" onclick="convertProspectToVehicle('${p.id}')">Pasar a Inventario →</button>
@@ -144,15 +148,24 @@ function renderProspectsSheet() {
 function openPeritajeFromProspect(prospectId) {
   const p = (State.prospects || []).find((x) => x.id === prospectId);
   if (!p) return;
-  const existingInsp = getInspectionById(p.inspection_id) || (p.plate ? findInspectionsByPlate(p.plate)[0] : null);
+  const linked = getInspectionById(p.inspection_id);
+  const existingInsp =
+    (linked && getInspectionType(linked) === 'previo_compra' ? linked : null) ||
+    (p.plate ? findInspectionsByPlate(p.plate, 'previo_compra')[0] : null);
   if (existingInsp) {
-    openPeritajeModal(existingInsp.id, false, { prospectId: p.id });
+    openPeritajeModal(existingInsp.id, isInspectionFrozen(existingInsp), {
+      prospectId: p.id,
+      tipo_peritaje: 'previo_compra',
+      lockType: true
+    });
   } else {
     openPeritajeModal(null, false, {
       prospectId: p.id,
       plate: p.plate || '',
       vehicle_model: p.vehicle_info || '',
-      contact_id: p.contact_id || ''
+      contact_id: p.contact_id || '',
+      tipo_peritaje: 'previo_compra',
+      lockType: true
     });
   }
 }
@@ -161,7 +174,7 @@ function checkProspectPlateHistory() {
   const plate = document.getElementById('prosp-plate')?.value || '';
   const alertEl = document.getElementById('prosp-plate-alert');
   if (!alertEl) return;
-  const matches = findInspectionsByPlate(plate);
+  const matches = findInspectionsByPlate(plate, 'previo_compra');
   if (matches.length === 0) {
     alertEl.style.display = 'none';
     return;
@@ -169,8 +182,8 @@ function checkProspectPlateHistory() {
   const latest = matches[0];
   alertEl.style.display = 'flex';
   alertEl.innerHTML = `
-    <span>⚠️ Esta placa ya tiene peritaje previo (${latest.total_score || 0}% • Daños ${formatCOP(latest.estimated_repairs || 0)}). Se vinculará automáticamente.</span>
-    <button type="button" class="btn btn-outline btn-sm" onclick="openPeritajeModal('${latest.id}', false)">Ver peritaje</button>
+    <span>⚠️ Esta placa ya tiene peritaje previo de compra (${latest.total_score || 0}% • Daños ${formatCOP(latest.estimated_repairs || 0)}). Se vinculará automáticamente.</span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="openPeritajeModal('${latest.id}', ${isInspectionFrozen(latest)})">Ver peritaje</button>
   `;
 }
 
@@ -208,7 +221,7 @@ async function saveProspect(event) {
   const id = document.getElementById('prosp-id').value;
   const type = document.getElementById('prosp-tipo').value;
   const plate = document.getElementById('prosp-plate').value.toUpperCase().trim();
-  const matchedInsp = plate ? findInspectionsByPlate(plate)[0] : null;
+  const matchedInsp = plate ? findInspectionsByPlate(plate, 'previo_compra')[0] : null;
   const existing = id ? (State.prospects || []).find((x) => x.id === id) : null;
 
   const payload = {
@@ -264,13 +277,17 @@ async function deleteProspect(prospectId) {
 function convertProspectToVehicle(prospectId) {
   const p = (State.prospects || []).find((x) => x.id === prospectId);
   if (!p) return;
-  const insp = getInspectionById(p.inspection_id) || (p.plate ? findInspectionsByPlate(p.plate)[0] : null);
+  const linked = getInspectionById(p.inspection_id);
+  const insp =
+    (linked && getInspectionType(linked) === 'previo_compra' ? linked : null) ||
+    (p.plate ? findInspectionsByPlate(p.plate, 'previo_compra')[0] : null);
   openModule('inventario');
   openVehicleModal(null, {
     plate: p.plate || '',
     model: p.vehicle_info || '',
     mileage: insp?.mileage || 0,
     seller_contact_id: p.contact_id || '',
-    inspection_id: insp?.id || ''
+    // En Inventario no vinculamos el previo_compra como peritaje comercial; al guardar se congela el previo_compra
+    inspection_id: ''
   });
 }

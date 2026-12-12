@@ -34,15 +34,35 @@ function setInventoryStatusTab(tab) {
   renderInventory();
 }
 
-function openPeritajeForInventoryVehicle(vehId) {
+function getCommercialInspectionForVehicle(veh) {
+  if (!veh) return null;
+  const direct = getInspectionById(veh.inspection_id);
+  if (direct && getInspectionType(direct) === 'cliente_final') return direct;
+  return veh.plate ? findInspectionsByPlate(veh.plate, 'cliente_final')[0] || null : null;
+}
+
+function openPeritajeForInventoryVehicle(vehId, editExisting = true) {
   const v = (State.vehicles || []).find((x) => x.id === vehId);
   if (!v) return;
+  const existingCommercial = getCommercialInspectionForVehicle(v);
+  if (existingCommercial && editExisting) {
+    openPeritajeModal(existingCommercial.id, false, {
+      vehicleId: v.id,
+      tipo_peritaje: 'cliente_final',
+      lockType: true
+    });
+    return;
+  }
+  const previoCompra = v.plate ? findInspectionsByPlate(v.plate, 'previo_compra')[0] || null : null;
   openPeritajeModal(null, false, {
     vehicleId: v.id,
     plate: v.plate || '',
     vehicle_model: [v.brand, v.model, v.year].filter(Boolean).join(' '),
-    mileage: v.mileage || 0,
-    contact_id: v.seller_contact_id || ''
+    mileage: v.mileage || previoCompra?.mileage || 0,
+    contact_id: v.buyer_contact_id || '',
+    tipo_peritaje: 'cliente_final',
+    lockType: true,
+    cloneFromInspectionId: previoCompra?.id || ''
   });
 }
 
@@ -114,10 +134,13 @@ function renderInventory() {
         ? `<span class="badge status-vendido" style="font-size:10px;">Asegurado ${v.insurance_date ? '(' + v.insurance_date + ')' : ''}</span>`
         : `<span class="badge condicion-usado" style="font-size:10px;">Sin seguro</span>`;
 
-      const peritajeBtn = v.inspection_id
-        ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${v.inspection_id}')">Ver Peritaje</button>`
+      const commercialInsp = getCommercialInspectionForVehicle(v);
+      const peritajeBtn = commercialInsp
+        ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
+           <button class="btn btn-primary btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', true)">Editar Peritaje</button>
+           <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
         : v.status !== 'ANULADO'
-        ? `<button class="btn btn-success btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}')">Realizar peritaje</button>`
+        ? `<button class="btn btn-success btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', false)">Crear Peritaje Cliente</button>`
         : '';
 
       return `
@@ -551,9 +574,12 @@ async function saveVehicle(event) {
     valMeta = { validator_type: 'NAME', validator_contact_id: null, validator_user_id: linkedUid, validator_label: nm };
   }
 
-  const matchedInsp = findInspectionsByPlate(plate)[0];
+  const matchedCommercialInsp = findInspectionsByPlate(plate, 'cliente_final')[0];
+  const existingLinkedInsp = getInspectionById(existing?.inspection_id);
+  const existingCommercialId =
+    existingLinkedInsp && getInspectionType(existingLinkedInsp) === 'cliente_final' ? existingLinkedInsp.id : null;
   const inspection_id = sanitizeNullableUuid(
-    document.getElementById('veh-inspection-id').value || existing?.inspection_id || matchedInsp?.id
+    document.getElementById('veh-inspection-id').value || existingCommercialId || matchedCommercialInsp?.id
   );
 
   const isInsured = Boolean(document.getElementById('veh-is-insured').checked);
@@ -605,6 +631,16 @@ async function saveVehicle(event) {
     }
 
     const savedVehId = res.data.id;
+
+    // Congelar automáticamente el Peritaje Previo de Compra de esta placa como respaldo histórico
+    const prevComprasToFreeze = findInspectionsByPlate(plate, 'previo_compra').filter((i) => !i.is_locked);
+    if (prevComprasToFreeze.length > 0 && status !== 'ANULADO') {
+      await Promise.all(
+        prevComprasToFreeze.map((pi) =>
+          sb.from('inspections').update({ is_locked: true }).eq('id', pi.id)
+        )
+      );
+    }
 
     if (lienClearedOnSale) {
       await logAudit('LEVANTAMIENTO_PRENDA_VENTA', savedVehId, 'Prenda desmarcada al confirmar venta y traspaso', {

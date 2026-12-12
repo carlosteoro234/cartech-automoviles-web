@@ -92,7 +92,7 @@
         <input
           type="text"
           id="global-plate-search"
-          placeholder="Buscar placa global (ej: KLP842)..."
+          placeholder="Buscar placa global (Ctrl+K o /)..."
           oninput="handleGlobalPlateSearch(this.value)"
           autocomplete="off"
         />
@@ -208,8 +208,9 @@
           </div>
         </div>
         <div class="status-tabs-bar">
-          <button class="status-tab-pill active" id="tab-per-activos" onclick="setPeritajeViewTab('TODOS')"><span>Todos los Peritajes</span><span class="status-tab-count" id="count-per-activos">0</span></button>
-          <button class="status-tab-pill" id="tab-per-historial" onclick="setPeritajeViewTab('INVENTARIO')"><span>En Inventario</span><span class="status-tab-count" id="count-per-historial">0</span></button>
+          <button class="status-tab-pill active" id="tab-per-todos" onclick="setPeritajeViewTab('TODOS')"><span>Todos</span><span class="status-tab-count" id="count-per-todos">0</span></button>
+          <button class="status-tab-pill" id="tab-per-previo" onclick="setPeritajeViewTab('PREVIO_COMPRA')"><span>Previo Compra</span><span class="status-tab-count" id="count-per-previo">0</span></button>
+          <button class="status-tab-pill" id="tab-per-cliente" onclick="setPeritajeViewTab('CLIENTE_FINAL')"><span>Cliente Final</span><span class="status-tab-count" id="count-per-cliente">0</span></button>
         </div>
         <div class="filter-bar">
           <div class="filter-group" style="flex:2;"><label>Buscar por Placa o Modelo</label><input type="text" id="filter-peritaje-search" placeholder="Ej: KLP-842, Mazda..." oninput="renderPeritajeSheet()" /></div>
@@ -217,7 +218,7 @@
         <div class="card-panel">
           <div class="table-responsive">
             <table>
-              <thead><tr><th>Placa</th><th>Vehículo / Daños</th><th>Fecha</th><th>Puntaje / Estado</th><th>Acciones</th></tr></thead>
+              <thead><tr><th>Placa / Tipo</th><th>Vehículo / Detalle</th><th>Fecha</th><th>Puntaje / Estado</th><th>Acciones</th></tr></thead>
               <tbody id="peritaje-prospects-tbody"></tbody>
             </table>
           </div>
@@ -408,7 +409,7 @@
             <div class="form-grid">
               <div class="form-group"><label>Nombre Completo *</label><input type="text" id="mu-full-name" required placeholder="Ej: Henry Cuellar" /></div>
               <div class="form-group"><label>Correo Electrónico *</label><input type="email" id="mu-email" required placeholder="henry@cartech.co" /></div>
-              <div class="form-group"><label>Contraseña *</label><input type="password" id="mu-password" required placeholder="Mínimo 6 caracteres" /></div>
+              <div class="form-group"><label>Contraseña *</label><input type="password" id="mu-password" required minlength="6" placeholder="Mínimo 6 caracteres" /></div>
               <div class="form-group"><label>Rol *</label>
                 <select id="mu-role">
                   <option value="merchant">Socio de Negocio / Operativo (merchant)</option>
@@ -418,17 +419,17 @@
               </div>
             </div>
             <div class="form-group" style="margin-top:10px;">
-              <label>Módulos Permitidos</label>
+              <label>Módulos Permitidos <span style="font-size:11px; color:var(--text-muted); font-weight:400;">(Gastos y Liquidez es privado solo para tu cuenta Maestra)</span></label>
               <div style="display:flex; flex-wrap:wrap; gap:10px; padding:4px 0;">
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="inventario" checked style="width:auto;" /> Inventario</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="peritaje" checked style="width:auto;" /> Peritajes</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="prospectos" checked style="width:auto;" /> Prospectos</label>
-                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="gastos-propios" checked style="width:auto;" /> Finanzas</label>
-                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="socios" checked style="width:auto;" /> Socios</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="directorio" checked style="width:auto;" /> Directorio</label>
-                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="dispositivos" checked style="width:auto;" /> Configuración</label>
+                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="socios" style="width:auto;" /> Socios</label>
+                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="dispositivos" style="width:auto;" /> Configuración</label>
               </div>
             </div>
+            <div id="mu-error-msg" style="display:none; margin-top:10px; padding:10px 12px; border-radius:8px; background:rgba(127,29,29,0.55); border:1px solid #ef4444; color:#fecaca; font-size:12.5px; font-weight:600; line-height:1.45;"></div>
             <div style="display:flex; justify-content:flex-end; margin-top:8px;"><button type="submit" class="btn btn-primary btn-sm">Crear Usuario</button></div>
           </form>
           <div class="table-responsive">
@@ -619,17 +620,27 @@
   <!-- MODAL PERITAJE -->
   <div class="modal-backdrop" id="modal-peritaje">
     <div class="modal-content" style="max-width: 900px;">
-      <div class="modal-header"><h3>Hoja de Peritaje Técnico</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje')">✕</button></div>
+      <div class="modal-header"><h3 id="modal-peritaje-title">Hoja de Peritaje Técnico</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-peritaje')">✕</button></div>
       <form id="form-peritaje" onsubmit="saveVehiclePeritaje(event)" class="modal-body">
         <input type="hidden" id="per-id" />
         <input type="hidden" id="per-prospect-link-id" />
         <input type="hidden" id="per-vehicle-link-id" />
-        <div id="peritaje-readonly-banner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fcd34d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">Solo lectura — Registro histórico vinculado al Inventario.</div>
+        <div id="peritaje-readonly-banner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fcd34d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">🔒 Solo lectura — Peritaje Previo de Compra congelado como respaldo histórico al ingresar el vehículo a Inventario.</div>
+        <div id="peritaje-cloned-banner" style="display:none; background:rgba(14,165,233,0.14); border:1px solid rgba(56,189,248,0.45); color:#bae6fd; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">✨ Datos técnicos precargados automáticamente desde el Peritaje Previo de Compra. Edita solo lo que cambió tras el alistamiento (los costos internos fueron omitidos).</div>
         <div id="per-duplicate-plate-alert" style="display:none; align-items:center; justify-content:space-between; gap:10px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:8px 12px; border-radius:8px; font-size:12.5px;"></div>
 
-        <div class="form-group" id="group-per-source-vehicle" style="background:rgba(59,130,246,0.08); padding:10px; border-radius:8px; border:1px solid rgba(59,130,246,0.3);">
-          <label style="color:#93c5fd;">Seleccionar Vehículo (Prospectos de Compra o Inventario sin peritaje)</label>
-          <select id="per-source-vehicle-select" onchange="onPeritajeSourceVehicleSelected(this.value)"></select>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Tipo de Peritaje *</label>
+            <select id="per-tipo-peritaje" onchange="onPeritajeTypeChanged()">
+              <option value="previo_compra">Previo de Compra (Uso interno / Negociación)</option>
+              <option value="cliente_final">Cliente Final (Comercial / Sin costos internos)</option>
+            </select>
+          </div>
+          <div class="form-group" id="group-per-source-vehicle" style="background:rgba(59,130,246,0.08); padding:8px 10px; border-radius:8px; border:1px solid rgba(59,130,246,0.3);">
+            <label style="color:#93c5fd;">Vincular Vehículo (Prospectos o Inventario)</label>
+            <select id="per-source-vehicle-select" onchange="onPeritajeSourceVehicleSelected(this.value)"></select>
+          </div>
         </div>
 
         <div class="form-grid">
@@ -661,8 +672,8 @@
         <div class="peritaje-score-banner" id="peritaje-live-score-banner"></div>
         <div class="peritaje-zones-grid" id="peritaje-detailed-sections-container"></div>
 
-        <!-- Bloque separado: Costos Estimados de Reparación / Observaciones Económicas -->
-        <div class="section-divider" style="background:rgba(15,23,42,0.65); padding:12px; border-radius:10px; border:1px solid rgba(245,158,11,0.35);">
+        <!-- Bloque separado: Costos Estimados de Reparación / Observaciones Económicas (Solo Previo de Compra) -->
+        <div id="peritaje-economic-costs-block" class="section-divider" style="background:rgba(15,23,42,0.65); padding:12px; border-radius:10px; border:1px solid rgba(245,158,11,0.35);">
           <h4 style="color:#fcd34d;">💵 Costos Estimados de Reparación / Observaciones Económicas</h4>
           <div class="form-grid">
             <div class="form-group"><label>Mecánica / Motor ($)</label><input type="text" inputmode="numeric" id="per-cost-mecanica" placeholder="$ 0" oninput="formatCurrencyInput(this); onPeritajeItemChange()" /></div>

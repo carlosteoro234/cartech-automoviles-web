@@ -110,11 +110,13 @@ function handleGlobalPlateSearch(query) {
     `;
   });
   inspMatches.forEach((i) => {
+    const isClient = typeof getInspectionType === 'function' && getInspectionType(i) === 'cliente_final';
+    const isFrozen = typeof isInspectionFrozen === 'function' && isInspectionFrozen(i);
     html += `
-      <button type="button" class="global-search-item" onclick="closeGlobalPlateSearch(); openModule('peritaje'); openPeritajeModal('${i.id}', false);">
-        <span class="badge status-alistamiento">Peritaje</span>
+      <button type="button" class="global-search-item" onclick="closeGlobalPlateSearch(); openModule('peritaje'); openPeritajeModal('${i.id}', ${isFrozen});">
+        <span class="badge ${isClient ? 'status-vendido' : 'status-alistamiento'}">${isClient ? 'Peritaje Cliente' : 'Peritaje Previo'}</span>
         <strong>${escapeHtml(i.plate)}</strong>
-        <span>${escapeHtml(i.vehicle_model || '')} • ${i.total_score || 0}%</span>
+        <span>${escapeHtml(i.vehicle_model || '')} • ${i.total_score || 0}%${isFrozen ? ' 🔒' : ''}</span>
       </button>
     `;
   });
@@ -217,7 +219,192 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// ============================================================================
+// ATAJOS DE TECLADO GLOBALES (PC) — MANEJADOR ÚNICO CENTRALIZADO
+// ============================================================================
+function isEditableTarget(el) {
+  if (!el || el.nodeType !== 1) return false;
+  const tag = (el.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(el.isContentEditable);
+}
+
+function isDestructiveButton(btn) {
+  if (!btn) return false;
+  if (btn.classList?.contains('btn-danger') || btn.dataset?.destructive === 'true') return true;
+  const label = `${btn.textContent || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('onclick') || ''}`.toLowerCase();
+  return /\b(eliminar|borrar|anular|liquidar|desactivar|limpiar)\b/i.test(label);
+}
+
+function getTopmostOpenModal() {
+  const openModals = Array.from(document.querySelectorAll('.modal-backdrop.open'));
+  if (openModals.length === 0) return null;
+  return openModals
+    .map((el, idx) => ({
+      el,
+      z: parseInt(window.getComputedStyle(el).zIndex, 10) || 0,
+      openedAt: Number(el.dataset.openedAt || 0),
+      idx
+    }))
+    .sort((a, b) => (b.z - a.z) || (b.openedAt - a.openedAt) || (b.idx - a.idx))[0].el;
+}
+
+function tryCloseModalSafely(modalEl) {
+  if (!modalEl) return false;
+  const isDirty = modalEl.dataset.dirty === 'true' && Boolean(modalEl.querySelector('form'));
+  if (isDirty) {
+    const ok = confirm('Tienes cambios sin guardar en este formulario. ¿Deseas cerrar y descartar lo escrito?');
+    if (!ok) return false;
+  }
+  modalEl.dataset.dirty = 'false';
+  modalEl.classList.remove('open');
+  return true;
+}
+
+function focusGlobalPlateSearch() {
+  const input = document.getElementById('global-plate-search');
+  if (!input || input.offsetParent === null) return;
+  input.focus({ preventScroll: true });
+  input.select();
+}
+
+function initGlobalKeyboardShortcuts() {
+  if (window.__cartechKeyboardShortcutsInitialized) return;
+  window.__cartechKeyboardShortcutsInitialized = true;
+
+  // 1. Rastrear orden de apertura y reiniciar estado "dirty" cada vez que abre/cierra un modal
+  let openSeq = 0;
+  const modalObserver = new MutationObserver((mutations) => {
+    mutations.forEach((m) => {
+      const el = m.target;
+      if (!el || !el.classList || !el.classList.contains('modal-backdrop')) return;
+      if (el.classList.contains('open')) {
+        if (!el.dataset.wasOpen) {
+          openSeq += 1;
+          el.dataset.openedAt = String(Date.now() * 100 + openSeq);
+          el.dataset.dirty = 'false';
+          el.dataset.wasOpen = 'true';
+        }
+      } else {
+        el.dataset.dirty = 'false';
+        delete el.dataset.wasOpen;
+      }
+    });
+  });
+
+  document.querySelectorAll('.modal-backdrop').forEach((modal) => {
+    modalObserver.observe(modal, { attributes: true, attributeFilter: ['class'] });
+  });
+
+  // 2. Detectar cambios reales del usuario dentro de formularios en modales ("dirty state")
+  const markModalDirty = (e) => {
+    if (!e.isTrusted) return;
+    const modal = e.target?.closest?.('.modal-backdrop.open');
+    if (modal && e.target.closest('form')) {
+      modal.dataset.dirty = 'true';
+    }
+  };
+  document.addEventListener('input', markModalDirty, true);
+  document.addEventListener('change', markModalDirty, true);
+
+  // Al enviar un formulario, limpiar estado dirty para no bloquear su cierre tras guardar
+  document.addEventListener(
+    'submit',
+    (e) => {
+      const modal = e.target?.closest?.('.modal-backdrop');
+      if (modal) modal.dataset.dirty = 'false';
+    },
+    true
+  );
+
+  // 3. Único manejador global de teclado (no interfiere con IME / teclado virtual móvil)
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const target = e.target;
+    const key = e.key;
+
+    // A) Atajo rápido Buscador Global de Placas: Ctrl+K (o Cmd+K) y '/' fuera de campos editables
+    const isCtrlK = (e.ctrlKey || e.metaKey) && !e.altKey && key.toLowerCase() === 'k';
+    const isSlashShortcut = key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditableTarget(target);
+
+    if ((isCtrlK || isSlashShortcut) && typeof isUserAuthenticated === 'function' && isUserAuthenticated()) {
+      if (!getTopmostOpenModal()) {
+        e.preventDefault();
+        focusGlobalPlateSearch();
+      }
+      return;
+    }
+
+    // B) Tecla Escape: cierra primero desplegables activos, luego el modal superior con protección dirty
+    if (key === 'Escape') {
+      const resultsBox = document.getElementById('global-plate-results');
+      if (resultsBox && resultsBox.style.display !== 'none') {
+        e.preventDefault();
+        resultsBox.style.display = 'none';
+        if (document.activeElement?.id === 'global-plate-search') {
+          document.activeElement.blur();
+        }
+        return;
+      }
+
+      const topModal = getTopmostOpenModal();
+      if (topModal) {
+        e.preventDefault();
+        tryCloseModalSafely(topModal);
+      }
+      return;
+    }
+
+    // C) Tecla Enter: acción principal segura, bloqueada en <textarea> y acciones destructivas
+    if (key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      // Regla crítica 1: Nunca enviar ni interferir dentro de <textarea> (saltos de línea normales)
+      if (target && (target.tagName || '').toUpperCase() === 'TEXTAREA') {
+        return;
+      }
+
+      // Buscador global de placas: Enter abre la primera coincidencia
+      if (target && target.id === 'global-plate-search') {
+        e.preventDefault();
+        const resultsBox = document.getElementById('global-plate-results');
+        if (!resultsBox || resultsBox.style.display === 'none') {
+          if (typeof handleGlobalPlateSearch === 'function') handleGlobalPlateSearch(target.value);
+        }
+        const firstMatch = document.querySelector('#global-plate-results .global-search-item');
+        if (firstMatch) firstMatch.click();
+        return;
+      }
+
+      // Regla crítica 2: Bloquear Enter si el botón enfocado es destructivo (eliminar/liquidar/anular)
+      const focusedBtn = target?.closest?.('button, input[type="submit"], input[type="button"]');
+      if (focusedBtn && isDestructiveButton(focusedBtn)) {
+        e.preventDefault();
+        return;
+      }
+
+      // En formularios (login o modales): bloquear Enter si el botón principal es destructivo
+      const form = target?.closest?.('form');
+      if (form && isEditableTarget(target)) {
+        const submitBtn = form.querySelector('button[type="submit"]:not(:disabled), input[type="submit"]:not(:disabled)');
+        if (submitBtn && isDestructiveButton(submitBtn)) {
+          e.preventDefault();
+          return;
+        }
+        // Si es un <select>, permitir que Enter ejecute el envío seguro del formulario
+        if ((target.tagName || '').toUpperCase() === 'SELECT' && submitBtn) {
+          e.preventDefault();
+          if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit(submitBtn);
+          } else {
+            submitBtn.click();
+          }
+        }
+      }
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initMobileFloatingHomeNav();
+  initGlobalKeyboardShortcuts();
   initSupabaseAuth();
 });

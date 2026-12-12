@@ -5,9 +5,8 @@ const ALL_MODULE_PERMISSION_KEYS = [
   { key: 'inventario', label: 'Inventario' },
   { key: 'peritaje', label: 'Peritajes' },
   { key: 'prospectos', label: 'Prospectos' },
-  { key: 'socios', label: 'Socios' },
-  { key: 'gastos-propios', label: 'Finanzas' },
   { key: 'directorio', label: 'Directorio' },
+  { key: 'socios', label: 'Socios' },
   { key: 'dispositivos', label: 'Configuración' }
 ];
 
@@ -286,6 +285,66 @@ function renderMasterUsersSection() {
     .join('');
 }
 
+async function extractEdgeFunctionErrorMessage(error, data) {
+  let status = null;
+  let detail = '';
+
+  if (data && typeof data === 'object' && (data.error || data.message || data.msg)) {
+    detail = String(data.error || data.message || data.msg).trim();
+  }
+
+  const ctx = error?.context;
+  if (ctx && typeof ctx === 'object') {
+    if (typeof ctx.status === 'number') status = ctx.status;
+    if (!detail) {
+      try {
+        const clone = typeof ctx.clone === 'function' ? ctx.clone() : ctx;
+        const text = typeof clone.text === 'function' ? await clone.text() : '';
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            detail = String(parsed.error || parsed.message || parsed.msg || parsed.details || text).trim();
+          } catch (_) {
+            detail = text.trim();
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  if (!detail && error?.message) {
+    detail = String(error.message).trim();
+  }
+
+  const lower = detail.toLowerCase();
+  if (status === 404 || lower.includes('not found') || lower.includes('no function')) {
+    return 'La función "create-user" no está desplegada en Supabase (HTTP 404).';
+  }
+  if (lower.includes('already been registered') || lower.includes('already exists') || lower.includes('duplicate')) {
+    return 'Ese correo electrónico ya está registrado en Supabase.';
+  }
+  if (lower.includes('at least 6') || lower.includes('password should be') || lower.includes('weak_password')) {
+    return 'La contraseña debe tener mínimo 6 caracteres.';
+  }
+  if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
+    return 'El correo electrónico no tiene un formato válido.';
+  }
+  if (status === 401 || lower.includes('invalid jwt') || lower.includes('unauthorized')) {
+    return `Sesión no autorizada por "create-user" (HTTP ${status || 401}): ${detail || 'Revisa tu sesión o la opción Verify JWT de la Edge Function.'}`;
+  }
+  if (status === 403 || lower.includes('forbidden') || lower.includes('solo master')) {
+    return `Permiso denegado (HTTP 403): ${detail || 'Solo una cuenta Maestra puede crear usuarios.'}`;
+  }
+  if (lower.includes('service_role') || lower.includes('supabase_service_role_key')) {
+    return 'Falta configurar la llave de servicio (SUPABASE_SERVICE_ROLE_KEY) en la Edge Function "create-user".';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('failed to send a request')) {
+    return 'No se pudo conectar con la Edge Function "create-user". Verifica tu conexión a internet y que la función esté activa.';
+  }
+
+  return status ? `Error HTTP ${status}: ${detail || 'Respuesta inválida de create-user'}` : (detail || 'Error desconocido en create-user');
+}
+
 async function handleCreateUserMaster(event) {
   event.preventDefault();
   if (!sb || !isMasterUser()) return;
@@ -295,6 +354,33 @@ async function handleCreateUserMaster(event) {
   const password = document.getElementById('mu-password').value.trim();
   const role = document.getElementById('mu-role').value;
   const allowed_modules = Array.from(document.querySelectorAll('input[name="mu-mod"]:checked')).map((c) => c.value);
+  const errBox = document.getElementById('mu-error-msg');
+
+  const showFormErr = (msg) => {
+    if (errBox) {
+      errBox.textContent = msg;
+      errBox.style.display = 'block';
+    }
+    showToast(msg, 'error');
+  };
+
+  if (errBox) {
+    errBox.textContent = '';
+    errBox.style.display = 'none';
+  }
+
+  if (!full_name) {
+    showFormErr('Escribe el nombre completo del usuario.');
+    return;
+  }
+  if (!email || !email.includes('@')) {
+    showFormErr('Escribe un correo electrónico válido.');
+    return;
+  }
+  if (password.length < 6) {
+    showFormErr('La contraseña debe tener mínimo 6 caracteres.');
+    return;
+  }
 
   const btn = event.target.querySelector('button[type="submit"]');
   if (btn) {
@@ -303,20 +389,33 @@ async function handleCreateUserMaster(event) {
   }
 
   try {
-    const { data, error } = await sb.functions.invoke('create-user', {
+    const { data: sessData } = await sb.auth.getSession();
+    const accessToken = sessData?.session?.access_token;
+    const invokeOpts = {
       body: { full_name, email, password, role, allowed_modules }
-    });
+    };
+    if (accessToken) {
+      invokeOpts.headers = { Authorization: `Bearer ${accessToken}` };
+    }
+
+    const { data, error } = await sb.functions.invoke('create-user', invokeOpts);
     if (error || data?.error) {
-      showToast('Error creando usuario: ' + (error?.message || data?.error || 'Revisa Edge Function create-user'), 'error');
+      const exactMsg = await extractEdgeFunctionErrorMessage(error, data);
+      showFormErr('No se pudo crear el usuario: ' + exactMsg);
       return;
     }
+
     event.target.reset();
-    document.querySelectorAll('input[name="mu-mod"]').forEach((cb) => (cb.checked = true));
+    const defaultChecked = ['inventario', 'peritaje', 'prospectos', 'directorio'];
+    document.querySelectorAll('input[name="mu-mod"]').forEach((cb) => {
+      cb.checked = defaultChecked.includes(cb.value);
+    });
     await loadAllFromSupabase(true);
     renderMasterUsersSection();
     showToast(`Usuario ${full_name} creado con éxito`);
   } catch (err) {
-    showToast('Error invocando create-user: ' + err.message, 'error');
+    const exactMsg = await extractEdgeFunctionErrorMessage(err, null);
+    showFormErr('Error creando usuario: ' + exactMsg);
   } finally {
     if (btn) {
       btn.disabled = false;

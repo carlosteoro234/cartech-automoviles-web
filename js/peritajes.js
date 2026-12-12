@@ -143,8 +143,9 @@ let currentPeritajeViewTab = 'TODOS';
 
 function setPeritajeViewTab(tab) {
   currentPeritajeViewTab = tab || 'TODOS';
-  document.getElementById('tab-per-activos')?.classList.toggle('active', currentPeritajeViewTab === 'TODOS');
-  document.getElementById('tab-per-historial')?.classList.toggle('active', currentPeritajeViewTab === 'INVENTARIO');
+  document.getElementById('tab-per-todos')?.classList.toggle('active', currentPeritajeViewTab === 'TODOS');
+  document.getElementById('tab-per-previo')?.classList.toggle('active', currentPeritajeViewTab === 'PREVIO_COMPRA');
+  document.getElementById('tab-per-cliente')?.classList.toggle('active', currentPeritajeViewTab === 'CLIENTE_FINAL');
   renderPeritajeSheet();
 }
 
@@ -152,14 +153,17 @@ function renderPeritajeSheet() {
   const search = (document.getElementById('filter-peritaje-search')?.value || '').toLowerCase().trim();
   const list = State.inspections || [];
 
-  const invInspIds = new Set((State.vehicles || []).map((v) => v.inspection_id).filter(Boolean));
-  const countAllEl = document.getElementById('count-per-activos');
-  const countInvEl = document.getElementById('count-per-historial');
-  if (countAllEl) countAllEl.textContent = formatNumberWithDots(list.length);
-  if (countInvEl) countInvEl.textContent = formatNumberWithDots(list.filter((i) => invInspIds.has(i.id)).length);
+  const countTodosEl = document.getElementById('count-per-todos');
+  const countPrevioEl = document.getElementById('count-per-previo');
+  const countClienteEl = document.getElementById('count-per-cliente');
+  if (countTodosEl) countTodosEl.textContent = formatNumberWithDots(list.length);
+  if (countPrevioEl) countPrevioEl.textContent = formatNumberWithDots(list.filter((i) => getInspectionType(i) === 'previo_compra').length);
+  if (countClienteEl) countClienteEl.textContent = formatNumberWithDots(list.filter((i) => getInspectionType(i) === 'cliente_final').length);
 
   const filtered = list.filter((insp) => {
-    if (currentPeritajeViewTab === 'INVENTARIO' && !invInspIds.has(insp.id)) return false;
+    const tipo = getInspectionType(insp);
+    if (currentPeritajeViewTab === 'PREVIO_COMPRA' && tipo !== 'previo_compra') return false;
+    if (currentPeritajeViewTab === 'CLIENTE_FINAL' && tipo !== 'cliente_final') return false;
     if (!search) return true;
     return (
       (insp.plate || '').toLowerCase().includes(search) ||
@@ -183,31 +187,49 @@ function renderPeritajeSheet() {
 
   tbody.innerHTML = filtered
     .map((insp) => {
-      const isInInventory = invInspIds.has(insp.id);
+      const tipo = getInspectionType(insp);
+      const isClientFinal = tipo === 'cliente_final';
+      const isFrozen = isInspectionFrozen(insp);
       const fecha = insp.inspection_data?.fecha || (insp.created_at ? String(insp.created_at).slice(0, 10) : '-');
       const score = Number(insp.total_score) || 0;
+
+      const tipoBadge = isClientFinal
+        ? `<span class="badge status-vendido" style="margin-top:4px; display:inline-block;">Cliente Final</span>`
+        : `<span class="badge status-alistamiento" style="margin-top:4px; display:inline-block;">Previo Compra</span>`;
+
+      const lockBadge = isFrozen
+        ? `<span class="badge condicion-usado" style="margin-top:4px; display:inline-block;">🔒 Congelado</span>`
+        : '';
+
+      const detailLine = isClientFinal
+        ? `${formatNumberWithDots(insp.mileage || 0)} km • <span style="color:#34d399;">Peritaje Comercial (sin costos internos)</span>`
+        : `${formatNumberWithDots(insp.mileage || 0)} km • Daños est.: <strong style="color:#fcd34d;">${formatCOP(insp.estimated_repairs || 0)}</strong>`;
+
       return `
         <tr>
           <td>
-            <span style="font-weight:800; font-family:monospace; font-size:14px; color:#38bdf8; background:rgba(56,189,248,0.12); padding:4px 8px; border-radius:6px; border:1px solid rgba(56,189,248,0.3);">
-              ${escapeHtml(insp.plate || 'S/P')}
-            </span>
+            <div style="display:flex; flex-direction:column; align-items:flex-start; gap:3px;">
+              <span style="font-weight:800; font-family:monospace; font-size:14px; color:#38bdf8; background:rgba(56,189,248,0.12); padding:4px 8px; border-radius:6px; border:1px solid rgba(56,189,248,0.3);">
+                ${escapeHtml(insp.plate || 'S/P')}
+              </span>
+              <div style="display:flex; gap:4px; flex-wrap:wrap;">${tipoBadge}${lockBadge}</div>
+            </div>
           </td>
           <td>
             <div style="font-weight:700; color:#f8fafc;">${escapeHtml(insp.vehicle_model || 'Vehículo')}</div>
-            <div style="font-size:11.5px; color:var(--text-muted);">${formatNumberWithDots(insp.mileage || 0)} km • Daños est.: <strong style="color:#fcd34d;">${formatCOP(insp.estimated_repairs || 0)}</strong></div>
+            <div style="font-size:11.5px; color:var(--text-muted);">${detailLine}</div>
           </td>
           <td style="font-size:13px; color:var(--text-muted);">${escapeHtml(fecha)}</td>
           <td>
             <div style="font-weight:800; color:${getScoreBarColor(score)};">${score}%</div>
-            ${isInInventory
-              ? `<span class="badge status-alistamiento">En Inventario</span>`
-              : `<span class="badge status-vendido">${escapeHtml(insp.status || 'REALIZADO')}</span>`
-            }
+            <span class="badge ${isClientFinal ? 'status-publicado' : 'status-alistamiento'}">${escapeHtml(insp.status || 'REALIZADO')}</span>
           </td>
           <td>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="openPeritajeModal('${insp.id}', false)">Editar</button>
+              ${isFrozen
+                ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeModal('${insp.id}', true)">Ver</button>`
+                : `<button class="btn btn-primary btn-sm" onclick="openPeritajeModal('${insp.id}', false)">Editar</button>`
+              }
               <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${insp.id}')">PDF</button>
             </div>
           </td>
@@ -305,7 +327,70 @@ function setPruebaRutaToggle(val) {
   onPeritajeItemChange();
 }
 
+function getSelectedPeritajeType() {
+  const val = document.getElementById('per-tipo-peritaje')?.value || 'previo_compra';
+  return val === 'cliente_final' ? 'cliente_final' : 'previo_compra';
+}
+
+function applyPeritajeTypeUI(tipo) {
+  const isClientFinal = tipo === 'cliente_final';
+  const costBlock = document.getElementById('peritaje-economic-costs-block');
+  if (costBlock) costBlock.style.display = isClientFinal ? 'none' : 'block';
+
+  const titleEl = document.getElementById('modal-peritaje-title');
+  if (titleEl) {
+    titleEl.textContent = isClientFinal
+      ? 'Peritaje Comercial — Cliente Final'
+      : 'Peritaje Previo de Compra (Uso Interno)';
+  }
+}
+
+function applyClonedBaseFromPrevio(previoInsp, isReadOnly = false) {
+  if (!previoInsp) return false;
+  const d = previoInsp.inspection_data || {};
+  if (!document.getElementById('per-mileage').value && previoInsp.mileage) {
+    document.getElementById('per-mileage').value = formatNumberWithDots(previoInsp.mileage);
+  }
+  document.getElementById('per-tipo-tapiceria').value = d.tipoTapiceria || 'Tela';
+  document.getElementById('per-veredicto').value = d.veredicto || 'Bueno';
+  document.getElementById('per-observaciones').value = d.observaciones || '';
+  // Limpiar siempre costos internos al clonar a Cliente Final
+  ['per-cost-mecanica', 'per-cost-latoneria', 'per-cost-llantas', 'per-cost-otros', 'per-cost-notes'].forEach((cid) => {
+    const el = document.getElementById(cid);
+    if (el) el.value = '';
+  });
+  const container = document.getElementById('peritaje-detailed-sections-container');
+  if (container) {
+    container.innerHTML = buildPeritajeZonesDOM(d.detalles || {}, d.observacionesPiezas || {}, isReadOnly);
+  }
+  setPruebaRutaToggle(d.pruebaRuta === 'NO' ? 'NO' : 'SI');
+  const clonedBanner = document.getElementById('peritaje-cloned-banner');
+  if (clonedBanner) clonedBanner.style.display = 'block';
+  return true;
+}
+
+function onPeritajeTypeChanged() {
+  const tipo = getSelectedPeritajeType();
+  applyPeritajeTypeUI(tipo);
+  const currentId = document.getElementById('per-id')?.value || '';
+  const plateVal = document.getElementById('per-plate')?.value || '';
+  const clonedBanner = document.getElementById('peritaje-cloned-banner');
+  if (tipo === 'cliente_final' && !currentId && plateVal) {
+    const prev = findInspectionsByPlate(plateVal, 'previo_compra')[0];
+    if (prev) {
+      applyClonedBaseFromPrevio(prev, false);
+    } else if (clonedBanner) {
+      clonedBanner.style.display = 'none';
+    }
+  } else if (clonedBanner) {
+    clonedBanner.style.display = 'none';
+  }
+  onPeritajeItemChange();
+}
+
 function getInspectionFormDataFromDOM() {
+  const tipo_peritaje = getSelectedPeritajeType();
+  const isClientFinal = tipo_peritaje === 'cliente_final';
   const detalles = {};
   document.querySelectorAll('#peritaje-detailed-sections-container .per-item-status').forEach((el) => {
     detalles[el.dataset.key] = el.value;
@@ -316,15 +401,18 @@ function getInspectionFormDataFromDOM() {
     if (txt) observacionesPiezas[el.dataset.key] = txt;
   });
 
-  const costosEconomicos = {
-    mecanica: parseCurrencyInput(document.getElementById('per-cost-mecanica')?.value),
-    latoneria: parseCurrencyInput(document.getElementById('per-cost-latoneria')?.value),
-    llantas: parseCurrencyInput(document.getElementById('per-cost-llantas')?.value),
-    otros: parseCurrencyInput(document.getElementById('per-cost-otros')?.value),
-    notas: (document.getElementById('per-cost-notes')?.value || '').trim()
-  };
+  const costosEconomicos = isClientFinal
+    ? { mecanica: 0, latoneria: 0, llantas: 0, otros: 0, notas: '' }
+    : {
+        mecanica: parseCurrencyInput(document.getElementById('per-cost-mecanica')?.value),
+        latoneria: parseCurrencyInput(document.getElementById('per-cost-latoneria')?.value),
+        llantas: parseCurrencyInput(document.getElementById('per-cost-llantas')?.value),
+        otros: parseCurrencyInput(document.getElementById('per-cost-otros')?.value),
+        notas: (document.getElementById('per-cost-notes')?.value || '').trim()
+      };
 
   return {
+    tipo_peritaje,
     pruebaRuta: document.getElementById('per-prueba-ruta')?.value || 'SI',
     tipoTapiceria: document.getElementById('per-tipo-tapiceria')?.value || 'Tela',
     fecha: document.getElementById('per-fecha')?.value || getTodayISO(),
@@ -339,6 +427,7 @@ function getInspectionFormDataFromDOM() {
 function onPeritajeItemChange() {
   const inspData = getInspectionFormDataFromDOM();
   const sc = calculateInspectionScores(inspData);
+  const isClientFinal = inspData.tipo_peritaje === 'cliente_final';
   const banner = document.getElementById('peritaje-live-score-banner');
   if (!banner) return;
   const rutaNote =
@@ -346,16 +435,23 @@ function onPeritajeItemChange() {
       ? `<div style="font-size:11.5px; color:#fcd34d; font-weight:700;">Prueba de ruta: No realizada (sin evaluación dinámica de motor y caja)</div>`
       : `<div style="font-size:11.5px; color:#cbd5e1;">Llantas promedio: <strong style="color:${sc.llantasInfo.color};">${sc.llantasPct}% (${sc.llantasInfo.label})</strong></div>`;
 
+  const rightBlock = isClientFinal
+    ? `<div style="text-align:right;">
+         <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Formato Comercial</div>
+         <div style="font-size:14px; font-weight:800; color:#34d399;">Cliente Final (Sin costos internos)</div>
+       </div>`
+    : `<div style="text-align:right;">
+         <div style="font-size:11.5px; color:var(--text-muted);">Total Costos Estimados</div>
+         <div style="font-size:22px; font-weight:800; color:#fcd34d;">${formatCOP(sc.totalManualCost)}</div>
+       </div>`;
+
   banner.innerHTML = `
     <div>
       <div style="font-size:11.5px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Puntaje General</div>
       <div style="font-size:24px; font-weight:900; color:${getScoreBarColor(sc.generalPct)};">${sc.generalPct}% — ${sc.escalaLabel}</div>
       ${rutaNote}
     </div>
-    <div style="text-align:right;">
-      <div style="font-size:11.5px; color:var(--text-muted);">Total Costos Estimados</div>
-      <div style="font-size:22px; font-weight:800; color:#fcd34d;">${formatCOP(sc.totalManualCost)}</div>
-    </div>
+    ${rightBlock}
   `;
 }
 
@@ -372,32 +468,40 @@ function checkDuplicatePlateInPeritajeModal() {
   }
   const latest = matches[0];
   const f = latest.inspection_data?.fecha || String(latest.created_at || '').slice(0, 10);
+  const tLabel = getInspectionType(latest) === 'cliente_final' ? 'Cliente Final' : 'Previo Compra';
   alertBox.style.display = 'flex';
   alertBox.innerHTML = `
-    <span>⚠️ Esta placa ya tiene <strong>${matches.length} peritaje(s) previo(s)</strong> (último: ${escapeHtml(f)} • Puntaje ${latest.total_score || 0}%).</span>
-    <button type="button" class="btn btn-outline btn-sm" onclick="openPeritajeModal('${latest.id}', false)">Ver historial</button>
+    <span>ℹ️ Esta placa ya tiene <strong>${matches.length} peritaje(s)</strong> (último: ${tLabel}, ${escapeHtml(f)} • Puntaje ${latest.total_score || 0}%).</span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="openPeritajeModal('${latest.id}', ${isInspectionFrozen(latest)})">Ver registro</button>
   `;
 }
 
-// Selector rápido de Prospectos de Compra + Vehículos en Inventario SIN peritaje (ej. FIY815)
+// Selector rápido de Prospectos de Compra (sin previo) + Vehículos en Inventario (sin cliente_final)
 function populatePeritajeSourceVehiclesSelect() {
   const sel = document.getElementById('per-source-vehicle-select');
   if (!sel) return;
 
-  const invSinPer = (State.vehicles || []).filter((v) => !v.inspection_id && v.status !== 'ANULADO');
-  const prospCompra = (State.prospects || []).filter((p) => p.type === 'COMPRA' && !p.inspection_id);
+  const invSinClienteFinal = (State.vehicles || []).filter((v) => {
+    if (v.status === 'ANULADO') return false;
+    return findInspectionsByPlate(v.plate, 'cliente_final').length === 0;
+  });
+  const prospSinPrevio = (State.prospects || []).filter((p) => {
+    if (p.type !== 'COMPRA') return false;
+    return !p.plate || findInspectionsByPlate(p.plate, 'previo_compra').length === 0;
+  });
 
   let html = `<option value="">-- Ingresar placa manual o elegir vehículo --</option>`;
-  if (invSinPer.length > 0) {
-    html += `<optgroup label="Vehículos en Inventario sin peritaje">`;
-    invSinPer.forEach((v) => {
-      html += `<option value="VEHICLE:${v.id}">[Inventario] ${escapeHtml(v.plate)} — ${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))} (${v.status})</option>`;
+  if (invSinClienteFinal.length > 0) {
+    html += `<optgroup label="Inventario (Crear Peritaje Cliente Final)">`;
+    invSinClienteFinal.forEach((v) => {
+      const hasPrev = findInspectionsByPlate(v.plate, 'previo_compra').length > 0;
+      html += `<option value="VEHICLE:${v.id}">[Inventario] ${escapeHtml(v.plate)} — ${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))}${hasPrev ? ' (Clonar desde Previo)' : ''}</option>`;
     });
     html += `</optgroup>`;
   }
-  if (prospCompra.length > 0) {
-    html += `<optgroup label="Prospectos de Compra sin peritaje">`;
-    prospCompra.forEach((p) => {
+  if (prospSinPrevio.length > 0) {
+    html += `<optgroup label="Prospectos de Compra (Crear Peritaje Previo)">`;
+    prospSinPrevio.forEach((p) => {
       html += `<option value="PROSPECT:${p.id}">[Prospecto] ${escapeHtml(p.plate || 'S/P')} — ${escapeHtml(p.vehicle_info || '')}</option>`;
     });
     html += `</optgroup>`;
@@ -408,6 +512,7 @@ function populatePeritajeSourceVehiclesSelect() {
 function onPeritajeSourceVehicleSelected(val) {
   if (!val) return;
   const [kind, id] = val.split(':');
+  const tipoEl = document.getElementById('per-tipo-peritaje');
   if (kind === 'VEHICLE') {
     const v = (State.vehicles || []).find((x) => x.id === id);
     if (!v) return;
@@ -416,7 +521,13 @@ function onPeritajeSourceVehicleSelected(val) {
     document.getElementById('per-plate').value = v.plate || '';
     document.getElementById('per-model').value = [v.brand, v.model, v.year].filter(Boolean).join(' ');
     document.getElementById('per-mileage').value = v.mileage ? formatNumberWithDots(v.mileage) : '';
-    if (v.seller_contact_id) populateContactSelect('per-contact-id', v.seller_contact_id, '', '-- Contacto opcional --');
+    if (v.buyer_contact_id) populateContactSelect('per-contact-id', v.buyer_contact_id, '', '-- Contacto opcional --');
+    if (tipoEl) tipoEl.value = 'cliente_final';
+    applyPeritajeTypeUI('cliente_final');
+    const prev = findInspectionsByPlate(v.plate, 'previo_compra')[0];
+    if (prev) {
+      applyClonedBaseFromPrevio(prev, false);
+    }
   } else if (kind === 'PROSPECT') {
     const p = (State.prospects || []).find((x) => x.id === id);
     if (!p) return;
@@ -425,8 +536,13 @@ function onPeritajeSourceVehicleSelected(val) {
     document.getElementById('per-plate').value = p.plate || '';
     document.getElementById('per-model').value = p.vehicle_info || '';
     if (p.contact_id) populateContactSelect('per-contact-id', p.contact_id, '', '-- Contacto opcional --');
+    if (tipoEl) tipoEl.value = 'previo_compra';
+    applyPeritajeTypeUI('previo_compra');
+    const clonedBanner = document.getElementById('peritaje-cloned-banner');
+    if (clonedBanner) clonedBanner.style.display = 'none';
   }
   checkDuplicatePlateInPeritajeModal();
+  onPeritajeItemChange();
 }
 
 function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill = null) {
@@ -434,7 +550,24 @@ function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill =
   if (form) form.reset();
 
   const existing = inspectionId ? getInspectionById(inspectionId) : null;
-  const isReadOnly = Boolean(forceReadOnly);
+  const isFrozen = existing ? isInspectionFrozen(existing) : false;
+  const isReadOnly = Boolean(forceReadOnly || isFrozen);
+
+  const tipo = existing
+    ? getInspectionType(existing)
+    : prefill?.tipo_peritaje === 'cliente_final'
+    ? 'cliente_final'
+    : 'previo_compra';
+
+  const tipoEl = document.getElementById('per-tipo-peritaje');
+  if (tipoEl) {
+    tipoEl.value = tipo;
+    tipoEl.disabled = Boolean(existing || prefill?.lockType || isReadOnly);
+  }
+  applyPeritajeTypeUI(tipo);
+
+  const clonedBanner = document.getElementById('peritaje-cloned-banner');
+  if (clonedBanner) clonedBanner.style.display = 'none';
 
   const sourceWrap = document.getElementById('group-per-source-vehicle');
   if (sourceWrap) sourceWrap.style.display = existing || prefill?.vehicleId || prefill?.prospectId ? 'none' : 'flex';
@@ -453,10 +586,17 @@ function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill =
 
   populateContactSelect('per-contact-id', existing?.contact_id || prefill?.contact_id || '', '', '-- Contacto opcional --');
 
-  const d = existing?.inspection_data || {};
-  const ce = d.costosEconomicos || {};
+  // Clonación inteligente: si estamos creando un Cliente Final y existe Previo de Compra, precargar datos técnicos sin costos
+  const cloneSource =
+    !existing && tipo === 'cliente_final'
+      ? (prefill?.cloneFromInspectionId ? getInspectionById(prefill.cloneFromInspectionId) : null) ||
+        (prefill?.plate ? findInspectionsByPlate(prefill.plate, 'previo_compra')[0] : null)
+      : null;
+
+  const d = existing?.inspection_data || cloneSource?.inspection_data || {};
+  const ce = tipo === 'cliente_final' ? {} : (d.costosEconomicos || {});
   document.getElementById('per-tipo-tapiceria').value = d.tipoTapiceria || 'Tela';
-  document.getElementById('per-fecha').value = d.fecha || getTodayISO();
+  document.getElementById('per-fecha').value = existing ? (d.fecha || getTodayISO()) : getTodayISO();
   document.getElementById('per-veredicto').value = d.veredicto || 'Bueno';
   document.getElementById('per-observaciones').value = d.observaciones || '';
 
@@ -465,6 +605,10 @@ function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill =
   document.getElementById('per-cost-llantas').value = ce.llantas ? formatNumberWithDots(ce.llantas) : '';
   document.getElementById('per-cost-otros').value = ce.otros ? formatNumberWithDots(ce.otros) : '';
   document.getElementById('per-cost-notes').value = ce.notas || '';
+
+  if (cloneSource && clonedBanner) {
+    clonedBanner.style.display = 'block';
+  }
 
   const container = document.getElementById('peritaje-detailed-sections-container');
   if (container) {
@@ -492,6 +636,16 @@ async function saveVehiclePeritaje(event) {
   if (!sb || !State.user) return;
 
   const id = document.getElementById('per-id').value;
+  if (id) {
+    const existing = getInspectionById(id);
+    if (existing && isInspectionFrozen(existing)) {
+      showToast('Este Peritaje Previo está congelado como respaldo histórico y no puede modificarse.', 'warning');
+      return;
+    }
+  }
+
+  const tipo_peritaje = getSelectedPeritajeType();
+  const isClientFinal = tipo_peritaje === 'cliente_final';
   const linkedProspectId = document.getElementById('per-prospect-link-id').value;
   const linkedVehicleId = document.getElementById('per-vehicle-link-id').value;
   const plate = document.getElementById('per-plate').value.toUpperCase().trim();
@@ -507,9 +661,11 @@ async function saveVehiclePeritaje(event) {
     vehicle_model,
     mileage,
     contact_id,
+    tipo_peritaje,
+    is_locked: false,
     inspection_data,
     total_score: sc.generalPct,
-    estimated_repairs: sc.totalManualCost,
+    estimated_repairs: isClientFinal ? 0 : sc.totalManualCost,
     status: 'REALIZADO'
   };
 
@@ -518,30 +674,32 @@ async function saveVehiclePeritaje(event) {
     : await sb.from('inspections').insert(payload).select().single();
 
   if (res.error || !res.data) {
-    showToast('Error guardando peritaje: ' + (res.error?.message || ''), 'error');
+    reportSupabaseError(res.error || 'Error guardando peritaje', 'guardar el peritaje');
     return;
   }
 
-  // Enlazar automáticamente al Prospecto de Compra si vino desde allí
-  if (linkedProspectId) {
+  // Enlazar al Prospecto de Compra solo si es Peritaje Previo
+  if (!isClientFinal && linkedProspectId) {
     await sb.from('prospects').update({ inspection_id: res.data.id }).eq('id', linkedProspectId);
   }
 
-  // Enlazar automáticamente al Vehículo en Inventario (explícito o por coincidencia de placa sin peritaje)
-  if (linkedVehicleId) {
-    await sb.from('vehicles').update({ inspection_id: res.data.id }).eq('id', linkedVehicleId);
-  } else {
-    const unlinkedVeh = (State.vehicles || []).find(
-      (v) => !v.inspection_id && normalizePlate(v.plate) === normalizePlate(plate)
-    );
-    if (unlinkedVeh) {
-      await sb.from('vehicles').update({ inspection_id: res.data.id }).eq('id', unlinkedVeh.id);
+  // Enlazar al Vehículo en Inventario SOLO si es Peritaje Cliente Final
+  if (isClientFinal) {
+    if (linkedVehicleId) {
+      await sb.from('vehicles').update({ inspection_id: res.data.id }).eq('id', linkedVehicleId);
+    } else {
+      const matchingVeh = (State.vehicles || []).find(
+        (v) => v.status !== 'ANULADO' && normalizePlate(v.plate) === normalizePlate(plate)
+      );
+      if (matchingVeh) {
+        await sb.from('vehicles').update({ inspection_id: res.data.id }).eq('id', matchingVeh.id);
+      }
     }
   }
 
   await loadAllFromSupabase(true);
   closeModal('modal-peritaje');
-  showToast(`Peritaje de ${plate} guardado y vinculado`);
+  showToast(`Peritaje (${isClientFinal ? 'Cliente Final' : 'Previo Compra'}) de ${plate} guardado`);
 }
 
 // ============================================================================
@@ -578,10 +736,11 @@ function openPeritajeQuickPreviewModal(inspectionId) {
 // ============================================================================
 function buildPeritajeDocumentHTML(insp, includePrintBar = true) {
 
+  const isClientFinal = getInspectionType(insp) === 'cliente_final';
   const d = insp.inspection_data || {};
   const detalles = d.detalles || {};
   const obsPiezas = d.observacionesPiezas || {};
-  const ce = d.costosEconomicos || {};
+  const ce = isClientFinal ? {} : (d.costosEconomicos || {});
   const pruebaRuta = d.pruebaRuta === 'NO' ? 'NO' : 'SI';
   const tipoTapiceria = d.tipoTapiceria || 'Tela';
   const sc = calculateInspectionScores(d);
@@ -753,6 +912,7 @@ function buildPeritajeDocumentHTML(insp, includePrintBar = true) {
           ${getCartechLogoPrintHTML()}
           <div style="text-align:center;">
             <div style="font-size:17px; font-weight:900; color:#003893;">HOJA TÉCNICA DE PERITAJE E INSPECCIÓN VEHICULAR</div>
+            <div style="font-size:11px; font-weight:800; color:${isClientFinal ? '#047857' : '#b45309'}; margin-top:2px;">${isClientFinal ? 'PERITAJE COMERCIAL — CLIENTE FINAL' : 'PERITAJE PREVIO DE COMPRA (USO INTERNO)'}</div>
             <div style="font-size:11.5px; color:#475569; font-weight:600; margin-top:2px;">Fecha: ${escapeHtml(d.fecha || getTodayISO())} • Código: PRT-${escapeHtml(insp.plate)}</div>
           </div>
           <div style="text-align:right; background:${genColor}; color:#fff; padding:8px 14px; border-radius:8px; min-width:140px;">
@@ -778,14 +938,21 @@ function buildPeritajeDocumentHTML(insp, includePrintBar = true) {
           </div>
 
           <div class="info-card">
-            <div class="info-card-title">2. Contacto y Resumen Económico</div>
+            <div class="info-card-title">${isClientFinal ? '2. Información Comercial y Veredicto' : '2. Contacto y Resumen Económico'}</div>
             <div class="info-grid">
-              <div class="info-item"><span>Propietario / Contacto</span><strong>${escapeHtml(contact?.name || '-')}</strong></div>
+              <div class="info-item"><span>${isClientFinal ? 'Comercializadora / Cliente' : 'Propietario / Contacto'}</span><strong>${escapeHtml(contact?.name || 'Cartech Automóviles')}</strong></div>
               <div class="info-item"><span>Teléfono</span><strong>${escapeHtml(contact?.phone || '-')}</strong></div>
+              ${isClientFinal ? `
+              <div class="info-item"><span>Calificación Global</span><strong style="color:${genColor};">${sc.generalPct}% (${sc.escalaLabel})</strong></div>
+              <div class="info-item"><span>Estado Llantas</span><strong style="color:${llInfo.color};">${sc.llantasPct}% (${llInfo.label})</strong></div>
+              <div class="info-item"><span>Evaluación Dinámica</span><strong>${pruebaRuta === 'SI' ? 'Prueba de ruta OK' : 'Inspección estática'}</strong></div>
+              <div class="info-item"><span>Veredicto Cartech</span><strong style="color:${genColor};">${escapeHtml(d.veredicto || 'Bueno')}</strong></div>
+              ` : `
               <div class="info-item"><span>Mecánica / Latonería</span><strong>${formatCOP(ce.mecanica || 0)} / ${formatCOP(ce.latoneria || 0)}</strong></div>
               <div class="info-item"><span>Llantas / Otros</span><strong>${formatCOP(ce.llantas || 0)} / ${formatCOP(ce.otros || 0)}</strong></div>
               <div class="info-item"><span>Total Costo Daños</span><strong style="color:#d97706;">${formatCOP(totalCostoFinal)}</strong></div>
               <div class="info-item"><span>Veredicto Cartech</span><strong style="color:${genColor};">${escapeHtml(d.veredicto || 'Bueno')}</strong></div>
+              `}
             </div>
           </div>
         </div>
@@ -821,19 +988,20 @@ function buildPeritajeDocumentHTML(insp, includePrintBar = true) {
             </thead>
             <tbody>
               ${detailRowsHtml}
+              ${isClientFinal ? '' : `
               <tr style="background:#003893; color:#fff; font-weight:900;">
                 <td colspan="3" style="padding:7px 8px; text-align:right;">TOTAL COSTO ESTIMADO DE DAÑOS / ALISTAMIENTO:</td>
                 <td style="padding:7px 8px; text-align:right; font-size:13px;">${formatCOP(totalCostoFinal)}</td>
-              </tr>
+              </tr>`}
             </tbody>
           </table>
         </div>
 
         <div class="obs-box">
-          <strong style="color:#003893; text-transform:uppercase;">Observaciones Técnicas y Económicas:</strong>
+          <strong style="color:#003893; text-transform:uppercase;">${isClientFinal ? 'Observaciones Técnicas:' : 'Observaciones Técnicas y Económicas:'}</strong>
           <div style="margin-top:3px; color:#1e293b;">
             ${escapeHtml(d.observaciones || 'Vehículo inspeccionado bajo estándares técnicos de Cartech Automóviles.')}
-            ${ce.notas ? ` • Nota económica: ${escapeHtml(ce.notas)}` : ''}
+            ${!isClientFinal && ce.notas ? ` • Nota económica: ${escapeHtml(ce.notas)}` : ''}
           </div>
         </div>
 
