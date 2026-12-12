@@ -1084,21 +1084,51 @@ async function annulOrDeleteVehicle(vehId) {
   const v = (State.vehicles || []).find((x) => x.id === vehId);
   if (!v) return;
   const fin = calculateVehicleFinancials(v);
-  const movedMoney = fin.precioCompra > 0 || fin.totalGastos > 0 || v.purchase_location_id;
+  const hasFinancialMoves =
+    fin.precioCompra > 0 ||
+    Number(v.own_capital) > 0 ||
+    Number(v.sale_price) > 0 ||
+    Boolean(v.purchase_location_id) ||
+    Boolean(v.sale_location_id);
+  const hasExpenses = (State.vehicle_expenses || []).some((e) => e.vehicle_id === vehId);
+  const hasParticipants = (State.vehicle_participants || []).some((p) => p.vehicle_id === vehId);
+  const hasInspection = Boolean(v.inspection_id) || (v.plate ? findInspectionsByPlate(v.plate).length > 0 : false);
+  const hasTransferSheet = (State.transfer_sheets || []).some((t) => t.vehicle_id === vehId);
 
-  if (!movedMoney) {
-    if (!confirm(`¿Eliminar el vehículo ${v.plate} (sin movimientos de dinero)?`)) return;
+  const reasons = [];
+  if (hasFinancialMoves) reasons.push('movimientos financieros / capital');
+  if (hasExpenses) reasons.push('gastos registrados');
+  if (hasParticipants) reasons.push('aportes o capital de socios');
+  if (hasInspection) reasons.push('peritaje asociado');
+  if (hasTransferSheet) reasons.push('hoja de traspaso');
+
+  const codeLabel = v.vehicle_code ? `${v.vehicle_code} • ` : '';
+
+  if (reasons.length === 0) {
+    if (
+      !confirm(
+        `¿Eliminar el vehículo ${codeLabel}${v.plate}?\n\nNo tiene movimientos financieros, gastos, peritaje ni aportes vinculados.\n(El consecutivo CT- seguirá avanzando sin reutilizar este número).`
+      )
+    ) {
+      return;
+    }
     const { error } = await sb.from('vehicles').delete().eq('id', vehId);
     if (error) {
       reportSupabaseError(error, `eliminar el vehículo ${v.plate}`);
       return;
     }
     await loadAllFromSupabase(true);
-    showToast('Vehículo eliminado');
+    showToast(`Vehículo ${codeLabel}${v.plate} eliminado`);
     return;
   }
 
-  if (!confirm(`El vehículo ${v.plate} ya tiene movimientos de dinero.\nSe marcará como ANULADO (sin borrar historial).\n\n¿Continuar?`)) return;
+  if (
+    !confirm(
+      `El vehículo ${codeLabel}${v.plate} NO puede eliminarse físicamente porque ya tiene: ${reasons.join(', ')}.\n\nSe marcará como "ANULADO / ARCHIVADO" para conservar la integridad contable y liberar la placa.\n\n¿Continuar?`
+    )
+  ) {
+    return;
+  }
 
   let refunded = false;
   if (v.purchase_location_id && Number(v.own_capital) > 0) {
@@ -1115,9 +1145,14 @@ async function annulOrDeleteVehicle(vehId) {
     reportSupabaseError(annulErr, `anular el vehículo ${v.plate}`);
     return;
   }
-  await logAudit('VEHICULO_ANULADO', vehId, refunded ? 'Anulado con reintegro' : 'Anulado sin reintegro', { plate: v.plate });
+  await logAudit(
+    'VEHICULO_ANULADO',
+    vehId,
+    refunded ? 'Anulado / Archivado con reintegro' : 'Anulado / Archivado sin reintegro',
+    { plate: v.plate, vehicle_code: v.vehicle_code || null, reasons }
+  );
   await loadAllFromSupabase(true);
-  showToast(`Vehículo ${v.plate} marcado como ANULADO`);
+  showToast(`Vehículo ${codeLabel}${v.plate} marcado como ANULADO / ARCHIVADO (placa liberada)`);
 }
 
 // ============================================================================
