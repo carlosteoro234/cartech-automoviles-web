@@ -149,6 +149,24 @@ function setPeritajeViewTab(tab) {
   renderPeritajeSheet();
 }
 
+function canEditInspection(insp) {
+  if (!insp || !State.user?.id) return false;
+  if (isInspectionFrozen(insp)) return false;
+  if (insp.owner_id === State.user.id) return true;
+  const norm = normalizePlate(insp.plate);
+  if (!norm) return false;
+  const linkedVehIds = (State.vehicles || [])
+    .filter((v) => normalizePlate(v.plate) === norm)
+    .map((v) => v.id);
+  if (linkedVehIds.length === 0) return false;
+  return (State.vehicle_participants || []).some(
+    (p) =>
+      linkedVehIds.includes(p.vehicle_id) &&
+      p.linked_user_id === State.user.id &&
+      String(p.role || '').toUpperCase() === 'SOCIO_NEGOCIO'
+  );
+}
+
 function renderPeritajeSheet() {
   const search = (document.getElementById('filter-peritaje-search')?.value || '').toLowerCase().trim();
   const list = State.inspections || [];
@@ -190,8 +208,14 @@ function renderPeritajeSheet() {
       const tipo = getInspectionType(insp);
       const isClientFinal = tipo === 'cliente_final';
       const isFrozen = isInspectionFrozen(insp);
+      const canEdit = canEditInspection(insp);
       const fecha = insp.inspection_data?.fecha || (insp.created_at ? String(insp.created_at).slice(0, 10) : '-');
       const score = Number(insp.total_score) || 0;
+      const lastEditBy = insp.inspection_data?.last_edited_by_name || '';
+      const lastEditAt = insp.inspection_data?.last_edited_at ? String(insp.inspection_data.last_edited_at).slice(0, 16).replace('T', ' ') : '';
+      const lastEditLine = lastEditBy
+        ? `<div style="font-size:10.5px; color:#94a3b8; margin-top:2px;">Últ. edición: ${escapeHtml(lastEditBy)}${lastEditAt ? ' (' + escapeHtml(lastEditAt) + ')' : ''}</div>`
+        : '';
 
       const tipoBadge = isClientFinal
         ? `<span class="badge status-vendido" style="margin-top:4px; display:inline-block;">Cliente Final</span>`
@@ -218,6 +242,7 @@ function renderPeritajeSheet() {
           <td>
             <div style="font-weight:700; color:#f8fafc;">${escapeHtml(insp.vehicle_model || 'Vehículo')}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">${detailLine}</div>
+            ${lastEditLine}
           </td>
           <td style="font-size:13px; color:var(--text-muted);">${escapeHtml(fecha)}</td>
           <td>
@@ -226,7 +251,7 @@ function renderPeritajeSheet() {
           </td>
           <td>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${isFrozen
+              ${!canEdit
                 ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeModal('${insp.id}', true)">Ver</button>`
                 : `<button class="btn btn-primary btn-sm" onclick="openPeritajeModal('${insp.id}', false)">Editar</button>`
               }
@@ -551,7 +576,10 @@ function openPeritajeModal(inspectionId = null, forceReadOnly = false, prefill =
 
   const existing = inspectionId ? getInspectionById(inspectionId) : null;
   const isFrozen = existing ? isInspectionFrozen(existing) : false;
-  const isReadOnly = Boolean(forceReadOnly || isFrozen);
+  const canEdit = existing
+    ? canEditInspection(existing)
+    : !(typeof isInvestorRole === 'function' && isInvestorRole());
+  const isReadOnly = Boolean(forceReadOnly || isFrozen || !canEdit);
 
   const tipo = existing
     ? getInspectionType(existing)
@@ -636,12 +664,21 @@ async function saveVehiclePeritaje(event) {
   if (!sb || !State.user) return;
 
   const id = document.getElementById('per-id').value;
-  if (id) {
-    const existing = getInspectionById(id);
-    if (existing && isInspectionFrozen(existing)) {
+  const existing = id ? getInspectionById(id) : null;
+  if (existing) {
+    if (isInspectionFrozen(existing)) {
       showToast('Este Peritaje Previo está congelado como respaldo histórico y no puede modificarse.', 'warning');
       return;
     }
+    if (!canEditInspection(existing)) {
+      showToast('No tienes permiso para editar este peritaje (solo lectura).', 'warning');
+      return;
+    }
+    // Alerta sin bloqueo cuando el peritaje ya fue guardado/editado anteriormente
+    const confirmedEdit = confirm(
+      'Atención: este peritaje ya fue editado anteriormente. ¿Estás seguro de que deseas guardar estas modificaciones?'
+    );
+    if (!confirmedEdit) return;
   }
 
   const tipo_peritaje = getSelectedPeritajeType();
@@ -655,8 +692,17 @@ async function saveVehiclePeritaje(event) {
   const inspection_data = getInspectionFormDataFromDOM();
   const sc = calculateInspectionScores(inspection_data);
 
+  const editorName = State.profile?.full_name || State.user.email || 'Usuario';
+  const nowIso = new Date().toISOString();
+  if (existing) {
+    inspection_data.last_edited_by = State.user.id;
+    inspection_data.last_edited_by_name = editorName;
+    inspection_data.last_edited_at = nowIso;
+    inspection_data.edit_count = (Number(existing.inspection_data?.edit_count) || 0) + 1;
+  }
+
   const payload = {
-    owner_id: State.user.id,
+    ...(id ? {} : { owner_id: State.user.id }),
     plate,
     vehicle_model,
     mileage,
@@ -676,6 +722,27 @@ async function saveVehiclePeritaje(event) {
   if (res.error || !res.data) {
     reportSupabaseError(res.error || 'Error guardando peritaje', 'guardar el peritaje');
     return;
+  }
+
+  if (existing) {
+    const matchedVehForAudit =
+      (linkedVehicleId ? (State.vehicles || []).find((v) => v.id === linkedVehicleId) : null) ||
+      (State.vehicles || []).find((v) => normalizePlate(v.plate) === normalizePlate(plate));
+    await logAudit(
+      'PERITAJE_EDITADO',
+      matchedVehForAudit?.id || null,
+      `Peritaje (${tipo_peritaje}) de ${plate} modificado por ${editorName}`,
+      {
+        inspection_id: res.data.id,
+        plate,
+        tipo_peritaje,
+        edited_by_user_id: State.user.id,
+        edited_by_name: editorName,
+        edited_by_email: State.user.email || '',
+        edited_at: nowIso,
+        edit_count: inspection_data.edit_count
+      }
+    );
   }
 
   // Enlazar al Prospecto de Compra solo si es Peritaje Previo

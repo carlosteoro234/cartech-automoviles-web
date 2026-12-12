@@ -138,8 +138,10 @@ function renderInventory() {
       const myPart = !isOwner
         ? (State.vehicle_participants || []).find((p) => p.vehicle_id === v.id && p.linked_user_id === State.user?.id)
         : null;
-      const isInvestorMirror = !isOwner && (myPart?.role === 'INVERSIONISTA' || State.profile?.role === 'investor');
-      const isLinkedCoPartner = !isOwner && myPart?.role === 'SOCIO_NEGOCIO';
+      const isLinkedCoPartner = !isOwner && String(myPart?.role || '').toUpperCase() === 'SOCIO_NEGOCIO';
+      const isInvestorMirror = !isOwner && !isLinkedCoPartner && (String(myPart?.role || '').toUpperCase() === 'INVERSIONISTA' || (typeof isInvestorRole === 'function' && isInvestorRole()));
+      const canChangeStatus = typeof canChangeVehicleStatus === 'function' ? canChangeVehicleStatus(v) : isMasterUser();
+      const canEditInspection = isOwner || isLinkedCoPartner;
 
       const codeBadge = v.vehicle_code
         ? `<span style="display:inline-block; font-family:monospace; font-size:11px; font-weight:800; padding:2px 7px; border-radius:5px; background:rgba(99,102,241,0.2); border:1px solid rgba(129,140,248,0.5); color:#c7d2fe; margin-right:5px;">${escapeHtml(v.vehicle_code)}</span>`
@@ -153,15 +155,31 @@ function renderInventory() {
 
       const commercialInsp = getCommercialInspectionForVehicle(v);
       const peritajeBtn = commercialInsp
-        ? isOwner
+        ? canEditInspection
           ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
              <button class="btn btn-primary btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', true)">Editar Peritaje</button>
              <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
           : `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
              <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
-        : isOwner && v.status !== 'ANULADO'
+        : canEditInspection && v.status !== 'ANULADO'
         ? `<button class="btn btn-success btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', false)">Crear Peritaje Cliente</button>`
         : '';
+
+      const statusCellHtml =
+        canChangeStatus && v.status !== 'ANULADO'
+          ? `
+              <select onchange="quickChangeVehicleStatus('${v.id}', this.value)" style="width:auto; min-width:128px; padding:4px 8px; font-size:11.5px; font-weight:700;">
+                <option value="EN_COMPRA" ${v.status === 'EN_COMPRA' ? 'selected' : ''}>EN_COMPRA</option>
+                <option value="ALISTAMIENTO" ${v.status === 'ALISTAMIENTO' ? 'selected' : ''}>ALISTAMIENTO</option>
+                <option value="PUBLICADO" ${v.status === 'PUBLICADO' ? 'selected' : ''}>PUBLICADO</option>
+                <option value="VENDIDO" ${v.status === 'VENDIDO' ? 'selected' : ''}>VENDIDO</option>
+              </select>
+            `
+          : `
+              <span class="badge ${v.status === 'VENDIDO' ? 'status-vendido' : v.status === 'ANULADO' ? 'veredicto-reparar' : v.status === 'PUBLICADO' ? 'status-publicado' : 'status-alistamiento'}">
+                ${escapeHtml(v.status)}
+              </span>
+            `;
 
       // Cálculo de Vista Espejo para Inversionista (solo su propio aporte, % y utilidad)
       const myCapital = Number(myPart?.capital_amount) || 0;
@@ -215,9 +233,7 @@ function renderInventory() {
             ${prendaBadge}
           </td>
           <td data-label="Estado">
-            <span class="badge ${v.status === 'VENDIDO' ? 'status-vendido' : v.status === 'ANULADO' ? 'veredicto-reparar' : v.status === 'PUBLICADO' ? 'status-publicado' : 'status-alistamiento'}">
-              ${escapeHtml(v.status)}
-            </span>
+            ${statusCellHtml}
             <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${days} día(s)</div>
           </td>
           <td data-label="Documentos">
@@ -696,6 +712,53 @@ function recalcProportionalFundingPcts() {
   renderVehicleFundingRows();
 }
 
+async function quickChangeVehicleStatus(vehId, newStatus) {
+  const v = (State.vehicles || []).find((x) => x.id === vehId);
+  if (!v) return;
+  const cleanStatus = normalizeVehicleStatus(newStatus);
+  if (cleanStatus === v.status) return;
+
+  if (typeof canChangeVehicleStatus === 'function' && !canChangeVehicleStatus(v)) {
+    showToast('Solo la Cuenta Maestra o el Validador asignado pueden cambiar el estado de este vehículo.', 'warning');
+    renderInventory();
+    return;
+  }
+
+  // Si pasa a VENDIDO, abrir la ficha para registrar comprador, precio final y validar prenda
+  if (cleanStatus === 'VENDIDO') {
+    openVehicleModal(vehId);
+    const sel = document.getElementById('veh-estado');
+    if (sel) {
+      sel.value = 'VENDIDO';
+      onVehicleStatusChangeInModal();
+    }
+    showToast('Completa precio de venta y comprador para cerrar como VENDIDO.', 'info');
+    return;
+  }
+
+  const updateFields = { status: cleanStatus };
+  if (cleanStatus !== 'EN_COMPRA' && cleanStatus !== 'ANULADO' && !v.purchased_at) {
+    updateFields.purchased_at = getTodayISO();
+  }
+
+  const { error } = await sb.from('vehicles').update(updateFields).eq('id', vehId);
+  if (error) {
+    reportSupabaseError(error, `cambiar el estado del vehículo ${v.plate}`);
+    renderInventory();
+    return;
+  }
+
+  await logAudit('CAMBIO_ESTADO_VEHICULO', vehId, `Estado cambiado de ${v.status} a ${cleanStatus}`, {
+    plate: v.plate,
+    vehicle_code: v.vehicle_code || null,
+    from: v.status,
+    to: cleanStatus,
+    changed_by: State.profile?.full_name || State.user?.email || ''
+  });
+  await loadAllFromSupabase(true);
+  showToast(`Estado de ${v.vehicle_code ? v.vehicle_code + ' • ' : ''}${v.plate} actualizado a ${cleanStatus}`);
+}
+
 function openVehicleModal(vehId = null, prefill = null) {
   const form = document.getElementById('form-vehicle');
   if (form) form.reset();
@@ -782,6 +845,14 @@ function openVehicleModal(vehId = null, prefill = null) {
     populateContactSelect('veh-buyer-contact-id', '', '', '-- Seleccionar comprador --');
   }
 
+  const estadoEl = document.getElementById('veh-estado');
+  if (estadoEl) {
+    const existingVeh = vehId ? (State.vehicles || []).find((x) => x.id === vehId) : null;
+    const canEditSt = !vehId || (typeof canChangeVehicleStatus === 'function' ? canChangeVehicleStatus(existingVeh) : isMasterUser());
+    estadoEl.disabled = !canEditSt;
+    estadoEl.title = canEditSt ? '' : 'Solo la Cuenta Maestra o el Validador asignado pueden cambiar el estado.';
+  }
+
   onVehicleStatusChangeInModal();
   onVehicleLienCheckboxChange();
   onVehicleInsuredCheckboxChange();
@@ -813,7 +884,11 @@ async function saveVehicle(event) {
 
   const id = sanitizeNullableUuid(document.getElementById('veh-id').value);
   const existing = id ? (State.vehicles || []).find((x) => x.id === id) : null;
-  const status = normalizeVehicleStatus(document.getElementById('veh-estado').value);
+  const requestedStatus = normalizeVehicleStatus(document.getElementById('veh-estado').value);
+  const status =
+    existing && typeof canChangeVehicleStatus === 'function' && !canChangeVehicleStatus(existing)
+      ? existing.status
+      : requestedStatus;
   const plate = normalizePlate(document.getElementById('veh-placa').value || '');
   document.getElementById('veh-placa').value = plate;
   const seller_contact_id = sanitizeNullableUuid(document.getElementById('veh-seller-contact-id').value);
@@ -903,7 +978,7 @@ async function saveVehicle(event) {
   const rawSoldAt = sanitizeNullableDate(document.getElementById('veh-fecha-venta').value);
 
   const payload = {
-    owner_id: activeUser.id,
+    ...(id ? {} : { owner_id: activeUser.id }),
     plate,
     brand: document.getElementById('veh-brand').value.trim(),
     model: document.getElementById('veh-model').value.trim(),
@@ -1284,7 +1359,7 @@ async function addVehicleExpense(event) {
   const valInfo = getVehicleValidatorInfo(v);
   const isMasterOrValidator =
     !hasBizPartner ||
-    State.profile?.role === 'master' ||
+    isMasterUser() ||
     valInfo.type === 'CARLOS' ||
     (valInfo.userId && valInfo.userId === State.user.id);
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cartech-autos-v37';
+const CACHE_NAME = 'cartech-autos-v38';
 const OFFLINE_ASSETS = [
   './',
   './index.html',

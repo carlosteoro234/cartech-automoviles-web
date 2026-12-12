@@ -17,8 +17,26 @@ function isUserAuthenticated() {
   return Boolean(State.user && State.user.id);
 }
 
+function getNormalizedUserRole(profile = State.profile) {
+  const raw = String(profile?.role || '').trim().toLowerCase();
+  if (raw === 'master' || raw === 'admin' || raw === 'administrador') return 'master';
+  if (raw === 'investor' || raw === 'inversionista') return 'investor';
+  return 'merchant';
+}
+
 function isMasterUser() {
-  return State.profile?.role === 'master';
+  return getNormalizedUserRole() === 'master';
+}
+
+function isInvestorRole() {
+  return getNormalizedUserRole() === 'investor';
+}
+
+function canChangeVehicleStatus(veh) {
+  if (!isUserAuthenticated()) return false;
+  if (isMasterUser()) return true;
+  if (!veh) return !isInvestorRole();
+  return Boolean(State.user?.id && veh.approver_user_id && veh.approver_user_id === State.user.id);
 }
 
 function isModuleAllowedForCurrentUser(moduleId) {
