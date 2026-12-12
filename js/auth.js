@@ -207,13 +207,33 @@ async function handleLogout(reasonMsg = null) {
   if (reasonMsg) showToast(reasonMsg, 'warning');
 }
 
+function validateCartechPassword(rawPassword) {
+  const pwd = String(rawPassword ?? '');
+  if (pwd.length < 6) {
+    return { valid: false, message: 'La contraseña debe tener mínimo 6 caracteres (con al menos una letra y un número).' };
+  }
+  const hasLetter = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(pwd);
+  const hasNumber = /[0-9]/.test(pwd);
+  if (!hasLetter && !hasNumber) {
+    return { valid: false, message: 'La contraseña debe contener al menos una letra y al menos un número (los símbolos como !@#$%._- son opcionales).' };
+  }
+  if (!hasLetter) {
+    return { valid: false, message: 'A la contraseña le falta al menos una letra (mínimo 6 caracteres, con letra y número).' };
+  }
+  if (!hasNumber) {
+    return { valid: false, message: 'A la contraseña le falta al menos un número (mínimo 6 caracteres, con letra y número).' };
+  }
+  return { valid: true, message: '' };
+}
+
 async function handleChangeOwnPassword(event) {
   event.preventDefault();
   if (!sb || !State.user) return;
-  const newPass = (document.getElementById('cfg-new-password')?.value || '').trim();
-  const confirmPass = (document.getElementById('cfg-confirm-password')?.value || '').trim();
-  if (newPass.length < 6) {
-    showToast('La nueva contraseña debe tener al menos 6 caracteres', 'warning');
+  const newPass = String(document.getElementById('cfg-new-password')?.value || '');
+  const confirmPass = String(document.getElementById('cfg-confirm-password')?.value || '');
+  const check = validateCartechPassword(newPass);
+  if (!check.valid) {
+    showToast(check.message, 'warning');
     return;
   }
   if (newPass !== confirmPass) {
@@ -351,7 +371,7 @@ async function handleCreateUserMaster(event) {
 
   const full_name = document.getElementById('mu-full-name').value.trim();
   const email = document.getElementById('mu-email').value.trim().toLowerCase();
-  const password = document.getElementById('mu-password').value.trim();
+  const password = String(document.getElementById('mu-password').value || '');
   const role = document.getElementById('mu-role').value;
   const allowed_modules = Array.from(document.querySelectorAll('input[name="mu-mod"]:checked')).map((c) => c.value);
   const errBox = document.getElementById('mu-error-msg');
@@ -377,8 +397,9 @@ async function handleCreateUserMaster(event) {
     showFormErr('Escribe un correo electrónico válido.');
     return;
   }
-  if (password.length < 6) {
-    showFormErr('La contraseña debe tener mínimo 6 caracteres.');
+  const pwdCheck = validateCartechPassword(password);
+  if (!pwdCheck.valid) {
+    showFormErr(pwdCheck.message);
     return;
   }
 

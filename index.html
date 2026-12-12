@@ -409,7 +409,7 @@
             <div class="form-grid">
               <div class="form-group"><label>Nombre Completo *</label><input type="text" id="mu-full-name" required placeholder="Ej: Henry Cuellar" /></div>
               <div class="form-group"><label>Correo Electrónico *</label><input type="email" id="mu-email" required placeholder="henry@cartech.co" /></div>
-              <div class="form-group"><label>Contraseña *</label><input type="password" id="mu-password" required minlength="6" placeholder="Mínimo 6 caracteres" /></div>
+              <div class="form-group"><label>Contraseña *</label><input type="password" id="mu-password" required minlength="6" placeholder="Mín. 6 chars, 1 letra y 1 número" /></div>
               <div class="form-group"><label>Rol *</label>
                 <select id="mu-role">
                   <option value="merchant">Socio de Negocio / Operativo (merchant)</option>
@@ -489,13 +489,51 @@
     </div>
   </div>
 
+  <!-- MODAL VERIFICACIÓN DE RECOMPRA -->
+  <div class="modal-backdrop" id="modal-repurchase-confirm" style="z-index: 1250;">
+    <div class="modal-content" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3 style="color:#fbbf24;">Confirmar Recompra de Vehículo</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-repurchase-confirm')">✕</button>
+      </div>
+      <div class="modal-body" style="gap:14px;">
+        <p id="repurchase-confirm-text" style="font-size:13.5px; color:#e2e8f0; line-height:1.55;">
+          ¿Confirmas que estás recomprando este vehículo vendido anteriormente? Se creará una nueva operación independiente con un nuevo código CT-XXXXX conservando su historial previo.
+        </p>
+        <div class="modal-footer" style="padding:6px 0 0;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('modal-repurchase-confirm')">Cancelar</button>
+          <button type="button" class="btn btn-success" onclick="confirmRepurchaseAction()">Sí, confirmar Recompra</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISTA ESPEJO PARA INVERSIONISTA / SOCIO VINCULADO -->
+  <div class="modal-backdrop" id="modal-investor-mirror" style="z-index: 1200;">
+    <div class="modal-content" style="max-width: 580px;">
+      <div class="modal-header">
+        <h3 id="investor-mirror-title">Mi Participación en el Vehículo</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-investor-mirror')">✕</button>
+      </div>
+      <div class="modal-body" id="investor-mirror-body" style="gap:12px;"></div>
+    </div>
+  </div>
+
   <!-- MODAL VEHÍCULO -->
   <div class="modal-backdrop" id="modal-vehicle">
     <div class="modal-content" style="max-width: 820px;">
-      <div class="modal-header"><h3 id="modal-vehicle-title">Vehículo</h3><button class="btn btn-outline btn-sm" onclick="closeModal('modal-vehicle')">✕</button></div>
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h3 id="modal-vehicle-title">Vehículo</h3>
+          <span id="veh-code-badge" style="display:none; font-family:monospace; font-size:12px; font-weight:800; padding:3px 9px; border-radius:6px; background:rgba(99,102,241,0.2); border:1px solid rgba(129,140,248,0.55); color:#c7d2fe;"></span>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-vehicle')">✕</button>
+      </div>
       <form id="form-vehicle" onsubmit="saveVehicle(event)" class="modal-body">
         <input type="hidden" id="veh-id" />
         <input type="hidden" id="veh-inspection-id" />
+        <input type="hidden" id="veh-is-repurchase" value="0" />
+        <input type="hidden" id="veh-previous-vehicle-id" value="" />
 
         <div class="form-grid">
           <div class="form-group">
@@ -508,13 +546,14 @@
               <option value="ANULADO">ANULADO</option>
             </select>
           </div>
-          <div class="form-group"><label>Placa *</label><input type="text" id="veh-placa" required maxlength="10" oninput="enforceAlphanumericPlate(this)" placeholder="KLP-842" /></div>
+          <div class="form-group"><label>Placa *</label><input type="text" id="veh-placa" required maxlength="10" oninput="enforceAlphanumericPlate(this); scheduleVehiclePlateCheck()" onblur="checkVehiclePlateGlobalStatus(false)" placeholder="KLM123" /></div>
           <div class="form-group"><label>Marca</label><input type="text" id="veh-brand" placeholder="Mazda" /></div>
           <div class="form-group"><label>Modelo / Línea *</label><input type="text" id="veh-model" required placeholder="CX-30 Grand Touring" /></div>
           <div class="form-group"><label>Año</label><input type="number" id="veh-anio" placeholder="2023" /></div>
           <div class="form-group"><label>Kilometraje *</label><input type="text" inputmode="numeric" id="veh-kilometraje" required oninput="formatCurrencyInput(this)" placeholder="32.000" /></div>
           <div class="form-group"><label>Color</label><input type="text" id="veh-color" placeholder="Gris Machine" /></div>
         </div>
+        <div id="veh-plate-status-banner" style="display:none; padding:10px 12px; border-radius:8px; font-size:12.5px; font-weight:600; line-height:1.45; margin-top:4px;"></div>
 
         <!-- Checklist Liviano: SOAT, Tecno, Seguro, Prenda -->
         <div class="section-divider">

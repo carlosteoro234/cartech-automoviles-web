@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const full_name = String(body.full_name || '').trim();
     const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '').trim();
+    const password = String(body.password ?? '');
     const role = ['master', 'merchant', 'investor'].includes(body.role) ? body.role : 'merchant';
     const rawMods = Array.isArray(body.allowed_modules) ? body.allowed_modules : [];
     // Nunca asignar el módulo personal 'gastos-propios' a usuarios no master
@@ -74,6 +74,9 @@ Deno.serve(async (req) => {
     if (!full_name) return jsonRes({ error: 'El nombre completo es obligatorio.' }, 400);
     if (!email || !email.includes('@')) return jsonRes({ error: 'El correo electrónico no es válido.' }, 400);
     if (password.length < 6) return jsonRes({ error: 'La contraseña debe tener mínimo 6 caracteres.' }, 400);
+    if (!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(password) || !/[0-9]/.test(password)) {
+      return jsonRes({ error: 'La contraseña debe contener al menos una letra y al menos un número (símbolos opcionales).' }, 400);
+    }
 
     // 3. Crear usuario en Supabase Auth
     const { data: created, error: createErr } = await adminClient.auth.admin.createUser({

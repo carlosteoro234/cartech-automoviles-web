@@ -5,6 +5,7 @@ window.State = {
   user: null,
   profile: null,
   all_profiles: [],
+  linkable_users: [],
   contacts: [],
   money_locations: [],
   inspections: [],
@@ -30,10 +31,17 @@ function getCartechLogoPrintHTML() {
   `;
 }
 
+function getLinkableUsersList() {
+  if (Array.isArray(State.linkable_users) && State.linkable_users.length > 0) {
+    return State.linkable_users;
+  }
+  return State.all_profiles || [];
+}
+
 function findProfileByEmail(email) {
   const norm = String(email || '').trim().toLowerCase();
   if (!norm) return null;
-  return (State.all_profiles || []).find((p) => String(p.email || '').trim().toLowerCase() === norm) || null;
+  return getLinkableUsersList().find((p) => String(p.email || '').trim().toLowerCase() === norm) || null;
 }
 
 function findLinkedUserIdForContact(contact) {
@@ -44,7 +52,7 @@ function findLinkedUserIdForContact(contact) {
   }
   const cNorm = normalizeNameKey(contact.name);
   if (cNorm) {
-    const profByName = (State.all_profiles || []).find((p) => normalizeNameKey(p.full_name) === cNorm);
+    const profByName = getLinkableUsersList().find((p) => normalizeNameKey(p.full_name) === cNorm);
     if (profByName) return profByName.id;
   }
   return null;
@@ -409,6 +417,7 @@ async function loadAllFromSupabase(silent = false) {
     const [
       profRes,
       allProfRes,
+      linkUsersRes,
       contRes,
       locRes,
       inspRes,
@@ -423,6 +432,7 @@ async function loadAllFromSupabase(silent = false) {
     ] = await Promise.all([
       sb.from('profiles').select('*').eq('id', State.user.id).maybeSingle(),
       sb.from('profiles').select('*').order('created_at', { ascending: true }),
+      sb.rpc('cartech_list_linkable_users'),
       sb.from('contacts').select('*').order('created_at', { ascending: false }),
       sb.from('money_locations').select('*').order('name', { ascending: true }),
       sb.from('inspections').select('*').order('created_at', { ascending: false }),
@@ -446,6 +456,7 @@ async function loadAllFromSupabase(silent = false) {
 
     State.profile = profRes.data || null;
     State.all_profiles = allProfRes.error ? (State.profile ? [State.profile] : []) : (allProfRes.data || []);
+    State.linkable_users = !linkUsersRes.error && Array.isArray(linkUsersRes.data) ? linkUsersRes.data : State.all_profiles;
     State.contacts = contRes.data || [];
     State.money_locations = locRes.data || [];
     State.inspections = inspRes.data || [];

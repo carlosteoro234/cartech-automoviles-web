@@ -134,18 +134,82 @@ function renderInventory() {
         ? `<span class="badge status-vendido" style="font-size:10px;">Asegurado ${v.insurance_date ? '(' + v.insurance_date + ')' : ''}</span>`
         : `<span class="badge condicion-usado" style="font-size:10px;">Sin seguro</span>`;
 
+      const isOwner = Boolean(State.user && v.owner_id === State.user.id);
+      const myPart = !isOwner
+        ? (State.vehicle_participants || []).find((p) => p.vehicle_id === v.id && p.linked_user_id === State.user?.id)
+        : null;
+      const isInvestorMirror = !isOwner && (myPart?.role === 'INVERSIONISTA' || State.profile?.role === 'investor');
+      const isLinkedCoPartner = !isOwner && myPart?.role === 'SOCIO_NEGOCIO';
+
+      const codeBadge = v.vehicle_code
+        ? `<span style="display:inline-block; font-family:monospace; font-size:11px; font-weight:800; padding:2px 7px; border-radius:5px; background:rgba(99,102,241,0.2); border:1px solid rgba(129,140,248,0.5); color:#c7d2fe; margin-right:5px;">${escapeHtml(v.vehicle_code)}</span>`
+        : '';
+      const repurchaseBadge = v.is_repurchase
+        ? `<span class="badge status-alistamiento" style="font-size:10px; margin-right:4px;">Recompra</span>`
+        : '';
+      const linkedRoleBadge = !isOwner
+        ? `<span class="badge status-publicado" style="font-size:10px;">${isInvestorMirror ? 'Vista Inversionista' : 'Socio Vinculado'}</span>`
+        : '';
+
       const commercialInsp = getCommercialInspectionForVehicle(v);
       const peritajeBtn = commercialInsp
-        ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
-           <button class="btn btn-primary btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', true)">Editar Peritaje</button>
-           <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
-        : v.status !== 'ANULADO'
+        ? isOwner
+          ? `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
+             <button class="btn btn-primary btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', true)">Editar Peritaje</button>
+             <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
+          : `<button class="btn btn-outline btn-sm" onclick="openPeritajeQuickPreviewModal('${commercialInsp.id}')">Ver Peritaje</button>
+             <button class="btn btn-success btn-sm" onclick="printPeritajePDF('${commercialInsp.id}')">PDF Cliente</button>`
+        : isOwner && v.status !== 'ANULADO'
         ? `<button class="btn btn-success btn-sm" onclick="openPeritajeForInventoryVehicle('${v.id}', false)">Crear Peritaje Cliente</button>`
         : '';
+
+      // Cálculo de Vista Espejo para Inversionista (solo su propio aporte, % y utilidad)
+      const myCapital = Number(myPart?.capital_amount) || 0;
+      const myPct = Number(myPart?.profit_percentage) || 0;
+      const myProfitEst = Math.round(((Number(fin.utilidadNeta) || 0) * myPct) / 100);
+
+      const priceColHtml = isInvestorMirror
+        ? `
+            <div style="font-size:11px; color:var(--text-muted);">Mi Aporte (${myPct}%):</div>
+            <strong style="color:#38bdf8; font-size:13.5px;">${formatCOP(myCapital)}</strong>
+            <div style="font-size:11px; color:${myProfitEst >= 0 ? '#34d399' : '#f87171'}; font-weight:700; margin-top:2px;">
+              ${v.status === 'VENDIDO' ? 'Utilidad real:' : 'Utilidad proy.:'} ${formatCOP(myProfitEst)}
+            </div>
+          `
+        : `
+            <div>${v.status === 'VENDIDO' ? 'Venta:' : 'Publicado:'}</div>
+            <strong style="color:#f8fafc; font-size:14px;">${formatCOP(fin.precioReferenciaVenta)}</strong>
+          `;
+
+      const contactsColHtml = isInvestorMirror
+        ? `<div style="font-size:11.5px; color:var(--text-muted);">Vista privada de inversionista</div>`
+        : `
+            <div>Vendedor: <strong>${escapeHtml(seller ? seller.name : '-')}</strong></div>
+            ${buyer ? `<div style="color:#34d399; margin-top:2px;">Comprador: <strong>${escapeHtml(buyer.name)}</strong></div>` : ''}
+          `;
+
+      const actionsColHtml = isOwner
+        ? `
+            <button class="btn btn-primary btn-sm" onclick="openVehicleExpensesModal('${v.id}')">
+              Gastos ${pendingCount > 0 ? `(${pendingCount} pend.)` : ''}
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="openTransferSheetModal('${v.id}')">Gastos de Traspaso (Cliente)</button>
+            ${peritajeBtn}
+            <button class="btn btn-outline btn-sm" onclick="openVehicleModal('${v.id}')">Editar</button>
+            ${v.status !== 'ANULADO' ? `<button class="btn btn-danger-ghost btn-sm" onclick="annulOrDeleteVehicle('${v.id}')" title="Anular / Eliminar">✕</button>` : ''}
+          `
+        : `
+            <button class="btn btn-primary btn-sm" onclick="openInvestorMirrorModal('${v.id}')">
+              ${isInvestorMirror ? 'Ver Mi Inversión' : 'Ver Mi Participación'}
+            </button>
+            ${isLinkedCoPartner ? `<button class="btn btn-outline btn-sm" onclick="openVehicleExpensesModal('${v.id}')">Gastos ${pendingCount > 0 ? `(${pendingCount} pend.)` : ''}</button>` : ''}
+            ${peritajeBtn}
+          `;
 
       return `
         <tr class="inv-mobile-row" style="${v.status === 'ANULADO' ? 'opacity:0.55;' : ''}">
           <td data-label="Vehículo">
+            <div style="margin-bottom:3px;">${codeBadge}${repurchaseBadge}${linkedRoleBadge}</div>
             <div style="font-weight:800; color:#f8fafc;">${escapeHtml([v.brand, v.model].filter(Boolean).join(' '))} ${v.year ? `(${v.year})` : ''}</div>
             <div style="font-size:12px; color:#38bdf8; font-family:monospace;">${escapeHtml(v.plate)} • ${formatNumberWithDots(v.mileage || 0)} km ${v.color ? '• ' + escapeHtml(v.color) : ''}</div>
             ${prendaBadge}
@@ -162,22 +226,14 @@ function renderInventory() {
             <div style="margin-top:4px;">${seguroBadge}</div>
           </td>
           <td data-label="Contactos" style="font-size:12px;">
-            <div>Vendedor: <strong>${escapeHtml(seller ? seller.name : '-')}</strong></div>
-            ${buyer ? `<div style="color:#34d399; margin-top:2px;">Comprador: <strong>${escapeHtml(buyer.name)}</strong></div>` : ''}
+            ${contactsColHtml}
           </td>
           <td data-label="Precio" style="font-size:12.5px;">
-            <div>${v.status === 'VENDIDO' ? 'Venta:' : 'Publicado:'}</div>
-            <strong style="color:#f8fafc; font-size:14px;">${formatCOP(fin.precioReferenciaVenta)}</strong>
+            ${priceColHtml}
           </td>
           <td data-label="Acciones">
             <div class="inv-actions-wrap">
-              <button class="btn btn-primary btn-sm" onclick="openVehicleExpensesModal('${v.id}')">
-                Gastos ${pendingCount > 0 ? `(${pendingCount} pend.)` : ''}
-              </button>
-              <button class="btn btn-outline btn-sm" onclick="openTransferSheetModal('${v.id}')">Gastos de Traspaso (Cliente)</button>
-              ${peritajeBtn}
-              <button class="btn btn-outline btn-sm" onclick="openVehicleModal('${v.id}')">Editar</button>
-              ${v.status !== 'ANULADO' ? `<button class="btn btn-danger-ghost btn-sm" onclick="annulOrDeleteVehicle('${v.id}')" title="Anular / Eliminar">✕</button>` : ''}
+              ${actionsColHtml}
             </div>
           </td>
         </tr>
@@ -187,7 +243,221 @@ function renderInventory() {
 }
 
 // ============================================================================
-// MODAL DE VEHÍCULO + SOCIOS OPERATIVOS (SOLO HENRY CUELLAR Y ADRIANA ÁNGEL) + VALIDADOR
+// VISTA ESPEJO PARA INVERSIONISTAS Y SOCIOS VINCULADOS (CERO FUGA DE CO-INVERSIONISTAS)
+// ============================================================================
+function openInvestorMirrorModal(vehId) {
+  const v = (State.vehicles || []).find((x) => x.id === vehId);
+  if (!v) return;
+  const fin = calculateVehicleFinancials(v);
+  const myPart = (State.vehicle_participants || []).find(
+    (p) => p.vehicle_id === v.id && p.linked_user_id === State.user?.id
+  );
+  const myCapital = Number(myPart?.capital_amount) || 0;
+  const myPct = Number(myPart?.profit_percentage) || 0;
+  const myProfit = Math.round(((Number(fin.utilidadNeta) || 0) * myPct) / 100);
+  const myTotalReturn = myCapital + myProfit;
+  const isSold = v.status === 'VENDIDO';
+  const days = calculateDaysInInventory(v);
+  const soat = evaluateDocDate(v.soat_date, 'SOAT');
+  const tecno = evaluateDocDate(v.tecno_date, 'Tecno');
+
+  const titleEl = document.getElementById('investor-mirror-title');
+  if (titleEl) {
+    titleEl.textContent = `${v.vehicle_code ? v.vehicle_code + ' • ' : ''}${v.plate} — Mi Participación`;
+  }
+
+  const bodyEl = document.getElementById('investor-mirror-body');
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid var(--border-color);">
+        <div>
+          <div style="font-size:15px; font-weight:800; color:#f8fafc;">${escapeHtml([v.brand, v.model, v.year].filter(Boolean).join(' '))}</div>
+          <div style="font-size:12px; color:#38bdf8; font-family:monospace;">${escapeHtml(v.vehicle_code || '')} ${v.vehicle_code ? '• ' : ''}${escapeHtml(v.plate)} • ${formatNumberWithDots(v.mileage || 0)} km</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="badge ${isSold ? 'status-vendido' : 'status-publicado'}">${escapeHtml(v.status)}</span>
+          <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${days} día(s) en operación</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+        <div style="padding:12px; border-radius:10px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35);">
+          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Mi Aporte</div>
+          <div style="font-size:20px; font-weight:900; color:#38bdf8; margin-top:4px;">${formatCOP(myCapital)}</div>
+        </div>
+        <div style="padding:12px; border-radius:10px; background:rgba(99,102,241,0.12); border:1px solid rgba(129,140,248,0.35);">
+          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Mi Participación</div>
+          <div style="font-size:20px; font-weight:900; color:#c7d2fe; margin-top:4px;">${myPct}%</div>
+        </div>
+        <div style="padding:12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">${isSold ? 'Mi Utilidad Realizada' : 'Mi Utilidad Proyectada'}</div>
+          <div style="font-size:20px; font-weight:900; color:${myProfit >= 0 ? '#34d399' : '#f87171'}; margin-top:4px;">${formatCOP(myProfit)}</div>
+        </div>
+      </div>
+
+      <div style="padding:12px; border-radius:10px; background:rgba(15,23,42,0.55); border:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <div style="font-size:11.5px; color:var(--text-muted);">Retorno Total Estimado (Mi Aporte + Mi Utilidad)</div>
+          <div style="font-size:17px; font-weight:800; color:#f8fafc;">${formatCOP(myTotalReturn)}</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="doc-pill ${soat.cls}" style="font-size:11px;">${escapeHtml(soat.text)}</span>
+          <span class="doc-pill ${tecno.cls}" style="font-size:11px;">${escapeHtml(tecno.text)}</span>
+        </div>
+      </div>
+
+      <div style="font-size:11.5px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:8px;">
+        🔒 Vista espejo privada: solo se muestra tu participación personal en este vehículo. Los datos y aportes de otros participantes están protegidos.
+      </div>
+    `;
+  }
+
+  document.getElementById('modal-investor-mirror')?.classList.add('open');
+}
+
+// ============================================================================
+// BLOQUEO GLOBAL DE PLACAS ACTIVAS (RPC) Y FLUJO EXPLÍCITO DE RECOMPRA
+// ============================================================================
+window.__vehPlateCheckState = {
+  plate: '',
+  status: 'IDLE',
+  lastCode: '',
+  lastVehicleId: '',
+  repurchaseConfirmed: false
+};
+let __plateCheckTimer = null;
+
+function scheduleVehiclePlateCheck() {
+  clearTimeout(__plateCheckTimer);
+  // Si el usuario cambió la placa, reiniciar confirmación de recompra
+  const norm = normalizePlate(document.getElementById('veh-placa')?.value || '');
+  if (norm !== window.__vehPlateCheckState.plate) {
+    window.__vehPlateCheckState.repurchaseConfirmed = false;
+    const repEl = document.getElementById('veh-is-repurchase');
+    const prevEl = document.getElementById('veh-previous-vehicle-id');
+    if (repEl) repEl.value = '0';
+    if (prevEl) prevEl.value = '';
+  }
+  __plateCheckTimer = setTimeout(() => {
+    checkVehiclePlateGlobalStatus(false);
+  }, 380);
+}
+
+function renderVehiclePlateStatusBanner() {
+  const banner = document.getElementById('veh-plate-status-banner');
+  const saveBtn = document.querySelector('#form-vehicle button[type="submit"]');
+  if (!banner) return;
+
+  const st = window.__vehPlateCheckState;
+  if (!st.plate || st.status === 'IDLE' || st.status === 'AVAILABLE' || st.status === 'INVALID') {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    if (saveBtn) saveBtn.disabled = false;
+    return;
+  }
+
+  if (st.status === 'ACTIVE') {
+    banner.style.display = 'block';
+    banner.style.background = 'rgba(127,29,29,0.55)';
+    banner.style.border = '1px solid #ef4444';
+    banner.style.color = '#fecaca';
+    banner.innerHTML = `⛔ El vehículo con placa <strong>${escapeHtml(st.plate)}</strong> ya está activo en el sistema. Solicita al socio que lo registró que te vincule directamente a ese negocio para evitar duplicados.`;
+    if (saveBtn) saveBtn.disabled = true;
+    return;
+  }
+
+  if (st.status === 'SOLD_HISTORY') {
+    if (st.repurchaseConfirmed) {
+      banner.style.display = 'block';
+      banner.style.background = 'rgba(6,78,59,0.55)';
+      banner.style.border = '1px solid #10b981';
+      banner.style.color = '#d1fae5';
+      banner.innerHTML = `✅ Recompra confirmada para <strong>${escapeHtml(st.plate)}</strong> (historial previo ${escapeHtml(st.lastCode || '')}). Al guardar se creará una nueva operación independiente con un nuevo código <strong>CT-XXXXX</strong>.`;
+      if (saveBtn) saveBtn.disabled = false;
+    } else {
+      banner.style.display = 'flex';
+      banner.style.justifyContent = 'space-between';
+      banner.style.alignItems = 'center';
+      banner.style.flexWrap = 'wrap';
+      banner.style.gap = '10px';
+      banner.style.background = 'rgba(120,53,15,0.55)';
+      banner.style.border = '1px solid #f59e0b';
+      banner.style.color = '#fef3c7';
+      banner.innerHTML = `
+        <span>⚠️ La placa <strong>${escapeHtml(st.plate)}</strong> ya tiene historial previo vendido (${escapeHtml(st.lastCode || 'Vendido')}). Confirma si deseas registrarlo como Recompra.</span>
+        <button type="button" class="btn btn-success btn-sm" onclick="openRepurchaseConfirmModal()">Registrar como Recompra</button>
+      `;
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+}
+
+async function checkVehiclePlateGlobalStatus(forceNow = false) {
+  const plateInput = document.getElementById('veh-placa');
+  if (!plateInput || !sb) return window.__vehPlateCheckState;
+
+  const normPlate = normalizePlate(plateInput.value);
+  const excludeId = sanitizeNullableUuid(document.getElementById('veh-id')?.value);
+
+  if (normPlate.length < 3) {
+    window.__vehPlateCheckState = { plate: normPlate, status: 'INVALID', lastCode: '', lastVehicleId: '', repurchaseConfirmed: false };
+    renderVehiclePlateStatusBanner();
+    return window.__vehPlateCheckState;
+  }
+
+  if (!forceNow && window.__vehPlateCheckState.plate === normPlate && window.__vehPlateCheckState.status !== 'IDLE') {
+    renderVehiclePlateStatusBanner();
+    return window.__vehPlateCheckState;
+  }
+
+  try {
+    const { data, error } = await sb.rpc('cartech_check_plate_status', {
+      p_plate: normPlate,
+      p_exclude_id: excludeId
+    });
+    if (error || !data) {
+      console.warn('cartech_check_plate_status warning:', error);
+      return window.__vehPlateCheckState;
+    }
+
+    const prevConfirmed = window.__vehPlateCheckState.plate === normPlate && window.__vehPlateCheckState.repurchaseConfirmed;
+    window.__vehPlateCheckState = {
+      plate: normPlate,
+      status: data.status || 'AVAILABLE',
+      lastCode: data.last_code || '',
+      lastVehicleId: data.last_vehicle_id || '',
+      repurchaseConfirmed: data.status === 'SOLD_HISTORY' ? prevConfirmed : false
+    };
+    renderVehiclePlateStatusBanner();
+    return window.__vehPlateCheckState;
+  } catch (err) {
+    console.warn('Plate check exception:', err);
+    return window.__vehPlateCheckState;
+  }
+}
+
+function openRepurchaseConfirmModal() {
+  const st = window.__vehPlateCheckState;
+  const txt = document.getElementById('repurchase-confirm-text');
+  if (txt) {
+    txt.textContent = `¿Confirmas que estás recomprando este vehículo vendido anteriormente (${st.plate}${st.lastCode ? ' — historial ' + st.lastCode : ''})? Se creará una nueva operación independiente con un nuevo código CT-XXXXX conservando su historial previo.`;
+  }
+  document.getElementById('modal-repurchase-confirm')?.classList.add('open');
+}
+
+function confirmRepurchaseAction() {
+  window.__vehPlateCheckState.repurchaseConfirmed = true;
+  const repEl = document.getElementById('veh-is-repurchase');
+  const prevEl = document.getElementById('veh-previous-vehicle-id');
+  if (repEl) repEl.value = '1';
+  if (prevEl) prevEl.value = window.__vehPlateCheckState.lastVehicleId || '';
+  closeModal('modal-repurchase-confirm');
+  renderVehiclePlateStatusBanner();
+  showToast('Recompra verificada. Ya puedes guardar el vehículo.');
+}
+
+// ============================================================================
+// MODAL DE VEHÍCULO + VINCULACIÓN BIDIRECCIONAL DE SOCIOS E INVERSIONISTAS
 // ============================================================================
 function onVehicleStatusChangeInModal() {
   const st = document.getElementById('veh-estado')?.value || 'EN_COMPRA';
@@ -318,10 +588,11 @@ function renderVehicleFundingRows() {
   const calc = recalcAutoParticipantCapitals();
   const cap = calculateGlobalCapitalBreakdown();
   const allPartners = getPartnerContacts();
-  const operationalPartners = (State.contacts || []).filter((c) => isAllowedOperationalBusinessPartner(c));
+  const linkableUsers = (typeof getLinkableUsersList === 'function' ? getLinkableUsersList() : [])
+    .filter((u) => !State.user || u.id !== State.user.id);
 
   if (currentVehicleFundingRows.length === 0) {
-    container.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Sin socios asignados (100% Capital Propio Carlos).</div>`;
+    container.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Sin socios asignados (100% Capital Propio).</div>`;
     updateVehicleValidatorSelectorVisibility();
     return;
   }
@@ -329,20 +600,37 @@ function renderVehicleFundingRows() {
   const rowsHtml = currentVehicleFundingRows
     .map((row, idx) => {
       const isBiz = row.role === 'SOCIO_NEGOCIO';
-      // Restricción estricta: Socios de Negocio operativos SOLO Henry Cuellar y Adriana Ángel
-      const eligible = isBiz
-        ? operationalPartners
+      const eligibleContacts = isBiz
+        ? (State.contacts || []).filter((c) => isAllowedOperationalBusinessPartner(c) || (Array.isArray(c.tags) && c.tags.includes('Socio de Negocio')))
         : allPartners.filter((p) => Array.isArray(p.tags) && p.tags.includes('Inversionista'));
 
-      const opts =
-        `<option value="">-- ${isBiz ? 'Solo Henry Cuellar / Adriana Ángel' : 'Seleccionar inversionista'} --</option>` +
-        eligible
+      const eligibleUsers = linkableUsers.filter((u) =>
+        isBiz ? u.role === 'master' || u.role === 'merchant' : true
+      );
+
+      let opts = `<option value="">-- ${isBiz ? 'Elegir socio operativo o usuario' : 'Elegir inversionista o usuario'} --</option>`;
+      if (eligibleUsers.length > 0) {
+        opts += `<optgroup label="Usuarios Activos (Vinculación Directa)">`;
+        opts += eligibleUsers
+          .map((u) => {
+            const val = `USER:${u.id}`;
+            const isSel = row.contact_id === val || (row.linked_user_id && row.linked_user_id === u.id && !row.contact_id);
+            return `<option value="${val}" ${isSel ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)} (${escapeHtml(u.role || 'usuario')})</option>`;
+          })
+          .join('');
+        opts += `</optgroup>`;
+      }
+      if (eligibleContacts.length > 0) {
+        opts += `<optgroup label="Contactos en tu Directorio">`;
+        opts += eligibleContacts
           .map((p) => {
             const st = cap.socioStats[p.id];
             const disp = !isBiz && st?.isInvestor ? ` (Disp: ${formatCOP(st.capitalDisponible)})` : '';
             return `<option value="${p.id}" ${row.contact_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${disp}</option>`;
           })
           .join('');
+        opts += `</optgroup>`;
+      }
 
       const autoBadge =
         calc.purchasePrice > 0
@@ -416,11 +704,25 @@ function openVehicleModal(vehId = null, prefill = null) {
   populateMoneyLocationsSelect('veh-purchase-location-id', '', true, '-- No mover mis cuentas --');
   populateMoneyLocationsSelect('veh-sale-location-id', '', true, '-- No mover mis cuentas --');
 
+  const codeBadgeEl = document.getElementById('veh-code-badge');
+  window.__vehPlateCheckState = { plate: '', status: 'IDLE', lastCode: '', lastVehicleId: '', repurchaseConfirmed: false };
+  const repEl = document.getElementById('veh-is-repurchase');
+  const prevEl = document.getElementById('veh-previous-vehicle-id');
+  if (repEl) repEl.value = '0';
+  if (prevEl) prevEl.value = '';
+  renderVehiclePlateStatusBanner();
+
   let initialValidator = 'CARLOS';
   if (vehId) {
     const v = (State.vehicles || []).find((x) => x.id === vehId);
     if (!v) return;
     document.getElementById('modal-vehicle-title').textContent = `Editar Vehículo: ${v.plate}`;
+    if (codeBadgeEl) {
+      codeBadgeEl.textContent = v.vehicle_code || 'CT-PENDIENTE';
+      codeBadgeEl.style.display = 'inline-block';
+    }
+    if (repEl) repEl.value = v.is_repurchase ? '1' : '0';
+    if (prevEl) prevEl.value = v.previous_vehicle_id || '';
     document.getElementById('veh-id').value = v.id;
     document.getElementById('veh-inspection-id').value = v.inspection_id || '';
     document.getElementById('veh-estado').value = v.status || 'EN_COMPRA';
@@ -451,7 +753,8 @@ function openVehicleModal(vehId = null, prefill = null) {
     currentVehicleFundingRows = (State.vehicle_participants || [])
       .filter((p) => p.vehicle_id === v.id)
       .map((p) => ({
-        contact_id: p.contact_id,
+        contact_id: p.contact_id || (p.linked_user_id ? `USER:${p.linked_user_id}` : ''),
+        linked_user_id: p.linked_user_id || null,
         role: p.role,
         capital_amount: Number(p.capital_amount) || 0,
         profit_percentage: Number(p.profit_percentage) || 0,
@@ -463,6 +766,10 @@ function openVehicleModal(vehId = null, prefill = null) {
     else if (vInfo.type === 'NAME') initialValidator = `NAME:${vInfo.label}`;
   } else {
     document.getElementById('modal-vehicle-title').textContent = 'Nuevo Vehículo (Creación Rápida)';
+    if (codeBadgeEl) {
+      codeBadgeEl.textContent = 'Nuevo CT-XXXXX';
+      codeBadgeEl.style.display = 'inline-block';
+    }
     document.getElementById('veh-id').value = '';
     document.getElementById('veh-inspection-id').value = prefill?.inspection_id || '';
     document.getElementById('veh-estado').value = 'EN_COMPRA';
@@ -481,6 +788,9 @@ function openVehicleModal(vehId = null, prefill = null) {
   renderVehicleFundingRows();
   updateVehicleValidatorSelectorVisibility(initialValidator);
   document.getElementById('modal-vehicle')?.classList.add('open');
+  if (!vehId && prefill?.plate) {
+    checkVehiclePlateGlobalStatus(true);
+  }
 }
 
 async function saveVehicle(event) {
@@ -504,7 +814,8 @@ async function saveVehicle(event) {
   const id = sanitizeNullableUuid(document.getElementById('veh-id').value);
   const existing = id ? (State.vehicles || []).find((x) => x.id === id) : null;
   const status = normalizeVehicleStatus(document.getElementById('veh-estado').value);
-  const plate = String(document.getElementById('veh-placa').value || '').toUpperCase().trim();
+  const plate = normalizePlate(document.getElementById('veh-placa').value || '');
+  document.getElementById('veh-placa').value = plate;
   const seller_contact_id = sanitizeNullableUuid(document.getElementById('veh-seller-contact-id').value);
   const buyer_contact_id = sanitizeNullableUuid(document.getElementById('veh-buyer-contact-id').value);
 
@@ -516,23 +827,28 @@ async function saveVehicle(event) {
   const purchase_location_id = sanitizeNullableUuid(document.getElementById('veh-purchase-location-id').value);
   const sale_location_id = sanitizeNullableUuid(document.getElementById('veh-sale-location-id').value);
 
-  if (!plate) {
-    showToast('Debes ingresar la placa del vehículo.', 'warning');
+  if (!plate || plate.length < 3) {
+    showToast('Debes ingresar una placa válida (sin espacios ni guiones).', 'warning');
     return;
+  }
+
+  // Verificación global en Supabase: bloqueo de placa activa + flujo explícito de Recompra
+  if (status !== 'ANULADO') {
+    const plateCheck = await checkVehiclePlateGlobalStatus(true);
+    if (plateCheck.status === 'ACTIVE') {
+      const msg = `El vehículo con placa ${plate} ya está activo en el sistema. Solicita al socio que lo registró que te vincule directamente a ese negocio para evitar duplicados.`;
+      showToast(msg, 'error');
+      return;
+    }
+    if (!id && plateCheck.status === 'SOLD_HISTORY' && !plateCheck.repurchaseConfirmed) {
+      openRepurchaseConfirmModal();
+      showToast('Esta placa tiene historial vendido. Confirma primero si deseas registrarlo como Recompra.', 'warning');
+      return;
+    }
   }
 
   if (status !== 'EN_COMPRA' && status !== 'ANULADO' && purchase_price <= 0) {
     showToast('Para pasar a ALISTAMIENTO/PUBLICADO/VENDIDO ingresa el Precio de Compra y origen del capital.', 'warning');
-    return;
-  }
-
-  // Validar que socios de negocio operativos sean solo Henry Cuellar o Adriana Ángel
-  const invalidBiz = currentVehicleFundingRows.find((r) => {
-    if (r.role !== 'SOCIO_NEGOCIO' || !r.contact_id) return false;
-    return !isAllowedOperationalBusinessPartner(getContactById(r.contact_id));
-  });
-  if (invalidBiz) {
-    showToast('Solo Henry Cuellar y Adriana Ángel están habilitados como Socios de Negocio operativos.', 'warning');
     return;
   }
 
@@ -611,6 +927,8 @@ async function saveVehicle(event) {
     purchase_location_id,
     sale_location_id: status === 'VENDIDO' ? sale_location_id : null,
     approver_user_id,
+    is_repurchase: document.getElementById('veh-is-repurchase')?.value === '1',
+    previous_vehicle_id: sanitizeNullableUuid(document.getElementById('veh-previous-vehicle-id')?.value),
     purchased_at: rawPurchasedAt || (status !== 'EN_COMPRA' && status !== 'ANULADO' ? getTodayISO() : null),
     sold_at: status === 'VENDIDO' ? (rawSoldAt || getTodayISO()) : null
   };
@@ -655,32 +973,77 @@ async function saveVehicle(event) {
       showToast('Aviso al actualizar socios: ' + delPartRes.error.message, 'warning');
     }
 
-    const validRows = currentVehicleFundingRows.filter((r) => sanitizeNullableUuid(r.contact_id));
+    const validRows = currentVehicleFundingRows.filter(
+      (r) => String(r.contact_id || '').startsWith('USER:') || sanitizeNullableUuid(r.contact_id)
+    );
     if (validRows.length > 0) {
-      const partPayload = validRows.map((r) => {
-        const contactIdClean = sanitizeNullableUuid(r.contact_id);
-        const contactObj = getContactById(contactIdClean);
-        const linkedUid = sanitizeNullableUuid(findLinkedUserIdForContact(contactObj));
-        return {
-          owner_id: activeUser.id,
-          vehicle_id: savedVehId,
-          contact_id: contactIdClean,
-          linked_user_id: linkedUid,
-          role: r.role || 'INVERSIONISTA',
-          capital_amount: Number(r.capital_amount) || 0,
-          profit_percentage: Number(r.profit_percentage) || 0,
-          invitation_status: 'ACEPTADA'
-        };
-      });
-      const insPartRes = await sb.from('vehicle_participants').insert(partPayload);
-      if (insPartRes.error) {
-        const pErr = `${insPartRes.error.message}${insPartRes.error.details ? ' — ' + insPartRes.error.details : ''}`;
-        console.error('Error guardando vehicle_participants:', insPartRes.error, partPayload);
-        showToast('Vehículo guardado, pero falló guardar socios: ' + pErr, 'error');
-        alert(`El vehículo ${plate} se guardó, pero ocurrió un error al guardar los socios participantes:\n\n${pErr}`);
-        await loadAllFromSupabase(true);
-        renderInventory();
-        return;
+      const linkableUsers = typeof getLinkableUsersList === 'function' ? getLinkableUsersList() : [];
+      const partPayload = [];
+
+      for (const r of validRows) {
+        const rawSel = String(r.contact_id || '');
+        let contactIdClean = null;
+        let linkedUid = null;
+
+        if (rawSel.startsWith('USER:')) {
+          linkedUid = sanitizeNullableUuid(rawSel.replace('USER:', ''));
+          const uObj = linkableUsers.find((u) => u.id === linkedUid);
+          // Buscar o crear contacto local en el directorio propio para mantener integridad referencial
+          const existingLocal = (State.contacts || []).find(
+            (c) =>
+              (uObj?.email && String(c.email || '').toLowerCase() === String(uObj.email).toLowerCase()) ||
+              (uObj?.full_name && normalizeNameKey(c.name) === normalizeNameKey(uObj.full_name))
+          );
+          if (existingLocal) {
+            contactIdClean = existingLocal.id;
+          } else if (uObj) {
+            const tag = r.role === 'SOCIO_NEGOCIO' ? 'Socio de Negocio' : 'Inversionista';
+            const cIns = await sb
+              .from('contacts')
+              .insert({
+                owner_id: activeUser.id,
+                name: uObj.full_name || uObj.email || 'Socio Cartech',
+                email: uObj.email || null,
+                tags: [tag]
+              })
+              .select()
+              .single();
+            if (!cIns.error && cIns.data) {
+              contactIdClean = cIns.data.id;
+              State.contacts.push(cIns.data);
+            }
+          }
+        } else {
+          contactIdClean = sanitizeNullableUuid(rawSel);
+          const contactObj = getContactById(contactIdClean);
+          linkedUid = sanitizeNullableUuid(r.linked_user_id || findLinkedUserIdForContact(contactObj));
+        }
+
+        if (contactIdClean || linkedUid) {
+          partPayload.push({
+            owner_id: activeUser.id,
+            vehicle_id: savedVehId,
+            contact_id: contactIdClean,
+            linked_user_id: linkedUid,
+            role: r.role || 'INVERSIONISTA',
+            capital_amount: Number(r.capital_amount) || 0,
+            profit_percentage: Number(r.profit_percentage) || 0,
+            invitation_status: 'ACEPTADA'
+          });
+        }
+      }
+
+      if (partPayload.length > 0) {
+        const insPartRes = await sb.from('vehicle_participants').insert(partPayload);
+        if (insPartRes.error) {
+          const pErr = `${insPartRes.error.message}${insPartRes.error.details ? ' — ' + insPartRes.error.details : ''}`;
+          console.error('Error guardando vehicle_participants:', insPartRes.error, partPayload);
+          showToast('Vehículo guardado, pero falló guardar socios: ' + pErr, 'error');
+          alert(`El vehículo ${plate} se guardó, pero ocurrió un error al guardar los socios participantes:\n\n${pErr}`);
+          await loadAllFromSupabase(true);
+          renderInventory();
+          return;
+        }
       }
     }
 
@@ -708,7 +1071,8 @@ async function saveVehicle(event) {
     await loadAllFromSupabase(true);
     renderInventory();
     closeModal('modal-vehicle');
-    showToast(`Vehículo ${plate} guardado correctamente`);
+    const assignedCode = res.data?.vehicle_code ? ` (${res.data.vehicle_code})` : '';
+    showToast(`Vehículo ${plate}${assignedCode} guardado correctamente`);
   } catch (err) {
     console.error('Excepción inesperada en saveVehicle:', err);
     showToast('Error inesperado guardando vehículo: ' + (err?.message || err), 'error');

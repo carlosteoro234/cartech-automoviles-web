@@ -101,9 +101,11 @@ function handleGlobalPlateSearch(query) {
 
   let html = '';
   invMatches.forEach((v) => {
+    const isOwner = Boolean(State.user && v.owner_id === State.user.id);
+    const openAction = isOwner ? `openVehicleModal('${v.id}')` : `openInvestorMirrorModal('${v.id}')`;
     html += `
-      <button type="button" class="global-search-item" onclick="closeGlobalPlateSearch(); openModule('inventario'); openVehicleModal('${v.id}');">
-        <span class="badge status-publicado">Inventario</span>
+      <button type="button" class="global-search-item" onclick="closeGlobalPlateSearch(); openModule('inventario'); ${openAction};">
+        <span class="badge status-publicado">${escapeHtml(v.vehicle_code || 'Inventario')}</span>
         <strong>${escapeHtml(v.plate)}</strong>
         <span>${escapeHtml(v.brand || '')} ${escapeHtml(v.model || '')} (${escapeHtml(v.status)})</span>
       </button>
