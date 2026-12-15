@@ -660,15 +660,101 @@ function exportToExcel() {
 }
 
 // ============================================================================
-// IMPORTADOR TEMPORAL DE RESPALDO JSON ANTERIOR (v21 -> SUPABASE)
+// IMPORTADOR CONCILIADO PESO POR PESO (RESPALDO JSON ntfy.sh/v21 -> SUPABASE)
 // ============================================================================
+function openMigrationReconciliationModal(beforeStats, afterStats, errorsList = []) {
+  const modal = document.getElementById('modal-migration-reconciliation');
+  const body = document.getElementById('migration-reconciliation-body');
+  if (!modal || !body) return;
+
+  const rows = [
+    { label: 'Vehículos en Inventario (cantidad)', b: beforeStats.vehiclesCount, a: afterStats.vehiclesCount, money: false },
+    { label: 'Total Precio de Compra Vehículos', b: beforeStats.vehiclesPurchase, a: afterStats.vehiclesPurchase, money: true },
+    { label: 'Total Precio de Venta Vehículos', b: beforeStats.vehiclesSale, a: afterStats.vehiclesSale, money: true },
+    { label: 'Total Capital Propio en Vehículos', b: beforeStats.vehiclesOwnCapital, a: afterStats.vehiclesOwnCapital, money: true },
+    { label: 'Aportes de Socios en Vehículos', b: beforeStats.participantsCapital, a: afterStats.participantsCapital, money: true },
+    { label: 'Total Gastos de Vehículos', b: beforeStats.vehicleExpensesTotal, a: afterStats.vehicleExpensesTotal, money: true },
+    { label: 'Capital Base de Socios / Inversionistas', b: beforeStats.partnersCapitalBase, a: afterStats.partnersCapitalBase, money: true },
+    { label: 'Saldos Totales en Bancos y Caja', b: beforeStats.moneyBalance, a: afterStats.moneyBalance, money: true },
+    { label: 'Total Gastos Propios', b: beforeStats.ownExpensesTotal, a: afterStats.ownExpensesTotal, money: true },
+    { label: 'Prospectos (cantidad)', b: beforeStats.prospectsCount, a: afterStats.prospectsCount, money: false },
+    { label: 'Peritajes (cantidad)', b: beforeStats.inspectionsCount, a: afterStats.inspectionsCount, money: false }
+  ];
+
+  let allMatch = true;
+  const trs = rows
+    .map((r) => {
+      const diff = Math.round((Number(r.a) || 0) - (Number(r.b) || 0));
+      const ok = diff === 0;
+      if (!ok) allMatch = false;
+      const fmt = (v) => (r.money ? formatCOP(v) : formatNumberWithDots(v));
+      return `
+        <tr>
+          <td style="font-weight:700; color:#f8fafc;">${escapeHtml(r.label)}</td>
+          <td style="text-align:right;">${fmt(r.b)}</td>
+          <td style="text-align:right;">${fmt(r.a)}</td>
+          <td style="text-align:right; font-weight:800; color:${ok ? '#34d399' : '#f87171'};">${fmt(diff)}</td>
+          <td style="text-align:center;">
+            <span class="badge ${ok ? 'status-vendido' : 'veredicto-reparar'}">${ok ? '✓ CUADRA' : '⚠️ REVISAR'}</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const bannerHtml = allMatch
+    ? `<div style="padding:12px; border-radius:10px; background:rgba(6,78,59,0.55); border:1px solid #10b981; color:#d1fae5; font-weight:700; font-size:13.5px;">
+         ✅ CONCILIACIÓN EXITOSA PESO POR PESO: Todos los totales de Inventario, Socios, Gastos y Saldos coinciden 100% entre el JSON anterior y Supabase.
+       </div>`
+    : `<div style="padding:12px; border-radius:10px; background:rgba(120,53,15,0.55); border:1px solid #f59e0b; color:#fef3c7; font-weight:700; font-size:13px;">
+         ⚠️ Se detectaron diferencias en uno o más rubros (puede ocurrir si ya había registros previos en la cuenta de Supabase antes de importar). Revisa la tabla abajo.
+       </div>`;
+
+  const errHtml =
+    errorsList.length > 0
+      ? `<div style="padding:10px 12px; border-radius:8px; background:rgba(127,29,29,0.45); border:1px solid #ef4444; color:#fecaca; font-size:12px;">
+           <strong>Avisos durante la carga (${errorsList.length}):</strong>
+           <ul style="margin:6px 0 0 18px;">${errorsList.slice(0, 10).map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>
+         </div>`
+      : '';
+
+  body.innerHTML = `
+    ${bannerHtml}
+    ${errHtml}
+    <div class="table-responsive" style="margin-top:8px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Rubro Conciliado</th>
+            <th style="text-align:right;">Antes (JSON)</th>
+            <th style="text-align:right;">Después (Supabase)</th>
+            <th style="text-align:right;">Diferencia</th>
+            <th style="text-align:center;">Estado</th>
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">
+      Fecha de conciliación: ${new Date().toLocaleString('es-CO')} • Entorno: ${escapeHtml(window.ENV_LABEL || 'Supabase')}
+    </div>
+  `;
+  modal.classList.add('open');
+}
+
 async function importLegacyJSONToSupabase(event) {
   const file = event.target.files?.[0];
   if (!file || !sb || !State.user) return;
-  if (!confirm('¿Importar los datos del archivo JSON anterior a tu cuenta actual en Supabase?')) {
+  if (
+    !confirm(
+      '¿Importar el respaldo JSON anterior a tu cuenta actual en Supabase y generar el Reporte de Conciliación peso por peso?\n\nRecomendación: ejecuta esto sobre un proyecto limpio para que la conciliación sea exacta.'
+    )
+  ) {
     event.target.value = '';
     return;
   }
+
+  const errorsList = [];
 
   try {
     const text = await file.text();
@@ -676,10 +762,43 @@ async function importLegacyJSONToSupabase(event) {
     const uid = State.user.id;
     let importedCount = 0;
 
+    const oldLocs = Array.isArray(old.moneyLocations) ? old.moneyLocations : [];
+    const oldPartners = Array.isArray(old.partners) ? old.partners : [];
+    const oldDir = Array.isArray(old.directoryProfiles) ? old.directoryProfiles : [];
+    const oldVehs = Array.isArray(old.vehicles) ? old.vehicles : [];
+    const oldOwnExp = Array.isArray(old.ownExpenses) ? old.ownExpenses : [];
+    const oldProspects = Array.isArray(old.prospects) ? old.prospects : [];
+    const oldInspections = Array.isArray(old.inspections) ? old.inspections : [];
+    const oldPartnerMovs = Array.isArray(old.partnerCapitalMovements) ? old.partnerCapitalMovements : [];
+
+    // 0. Calcular totales ANTES (desde JSON)
+    const beforeStats = {
+      vehiclesCount: oldVehs.length,
+      vehiclesPurchase: oldVehs.reduce((a, v) => a + (Number(v.precioCompra) || 0), 0),
+      vehiclesSale: oldVehs.reduce((a, v) => a + (Number(v.precioVenta) || 0), 0),
+      vehiclesOwnCapital: oldVehs.reduce((a, v) => a + (Number(v.capitalCompraCarlos) || 0), 0),
+      participantsCapital: oldVehs.reduce((acc, v) => {
+        const parts = Array.isArray(v.participantes) ? v.participantes : Array.isArray(v.socios) ? v.socios : [];
+        return acc + parts.reduce((s, p) => s + (Number(p.capital || p.aporte || p.monto) || 0), 0);
+      }, 0),
+      vehicleExpensesTotal: oldVehs.reduce(
+        (acc, v) => acc + (Array.isArray(v.gastos) ? v.gastos.reduce((s, g) => s + (Number(g.valor) || 0), 0) : 0),
+        0
+      ),
+      partnersCapitalBase: oldPartners.reduce(
+        (a, p) => a + (p.tipo === 'Inversionista' ? Number(p.capitalBase) || 0 : 0),
+        0
+      ),
+      moneyBalance: oldLocs.reduce((a, l) => a + (Number(l.saldo) || 0), 0),
+      ownExpensesTotal: oldOwnExp.reduce((a, oe) => a + (Number(oe.valor) || 0), 0),
+      prospectsCount: oldProspects.length,
+      inspectionsCount: oldInspections.length
+    };
+
     // 1. Ubicaciones de dinero
     const locIdMap = {};
-    for (const loc of old.moneyLocations || []) {
-      const { data } = await sb
+    for (const loc of oldLocs) {
+      const { data, error } = await sb
         .from('money_locations')
         .insert({
           owner_id: uid,
@@ -688,7 +807,8 @@ async function importLegacyJSONToSupabase(event) {
         })
         .select()
         .single();
-      if (data) {
+      if (error) errorsList.push(`Cuenta ${loc.nombre}: ${error.message}`);
+      else if (data) {
         locIdMap[loc.id] = data.id;
         importedCount++;
       }
@@ -696,9 +816,9 @@ async function importLegacyJSONToSupabase(event) {
 
     // 2. Contactos (Socios + Directorio)
     const partnerIdMap = {};
-    for (const p of old.partners || []) {
+    for (const p of oldPartners) {
       const tag = p.tipo === 'Inversionista' ? 'Inversionista' : 'Socio de Negocio';
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contacts')
         .insert({
           owner_id: uid,
@@ -711,15 +831,16 @@ async function importLegacyJSONToSupabase(event) {
         })
         .select()
         .single();
-      if (data) {
+      if (error) errorsList.push(`Socio ${p.nombre}: ${error.message}`);
+      else if (data) {
         partnerIdMap[p.id] = data.id;
         importedCount++;
       }
     }
 
-    for (const d of old.directoryProfiles || []) {
+    for (const d of oldDir) {
       const tagMap = { CLIENTE_FINAL: 'Cliente Final', COMERCIANTE: 'Comerciante', PROVEEDOR: 'Taller' };
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contacts')
         .insert({
           owner_id: uid,
@@ -732,24 +853,27 @@ async function importLegacyJSONToSupabase(event) {
         })
         .select()
         .single();
-      if (data) importedCount++;
+      if (error) errorsList.push(`Contacto ${d.nombre}: ${error.message}`);
+      else if (data) importedCount++;
     }
 
-    // 3. Vehículos y sus gastos
+    // 3. Vehículos, participantes y gastos
     const statusMap = {
       'En Compra': 'EN_COMPRA',
       Alistamiento: 'ALISTAMIENTO',
       Publicado: 'PUBLICADO',
-      Vendido: 'VENDIDO'
+      Vendido: 'VENDIDO',
+      Anulado: 'ANULADO'
     };
-    for (const v of old.vehicles || []) {
-      const { data: vData } = await sb
+    for (const v of oldVehs) {
+      const normPlate = normalizePlate(v.placa || 'SINPLACA');
+      const { data: vData, error: vErr } = await sb
         .from('vehicles')
         .insert({
           owner_id: uid,
-          plate: String(v.placa || 'SIN-PLACA').toUpperCase(),
-          brand: '',
-          model: v.marca || 'Vehículo',
+          plate: normPlate || 'SINPLACA',
+          brand: v.marcaSolo || '',
+          model: v.marca || v.modelo || 'Vehículo',
           year: Number(v.anio) || new Date().getFullYear(),
           color: v.color || '',
           mileage: Number(v.kilometraje) || 0,
@@ -760,17 +884,40 @@ async function importLegacyJSONToSupabase(event) {
           published_price: Number(v.precioPublicado) || 0,
           sale_price: Number(v.precioVenta) || 0,
           own_capital: Number(v.capitalCompraCarlos) || 0,
+          purchase_location_id: locIdMap[v.purchaseLocationId] || null,
+          sale_location_id: locIdMap[v.saleLocationId] || null,
           purchased_at: v.fechaCompra || null,
           sold_at: v.fechaVenta || null
         })
         .select()
         .single();
 
+      if (vErr) {
+        errorsList.push(`Vehículo ${v.placa}: ${vErr.message}`);
+        continue;
+      }
+
       if (vData) {
         importedCount++;
+        const parts = Array.isArray(v.participantes) ? v.participantes : Array.isArray(v.socios) ? v.socios : [];
+        for (const p of parts) {
+          const cid = partnerIdMap[p.partnerId || p.socioId || p.id] || null;
+          if (!cid) continue;
+          const { error: pErr } = await sb.from('vehicle_participants').insert({
+            owner_id: uid,
+            vehicle_id: vData.id,
+            contact_id: cid,
+            role: p.rol === 'SOCIO_NEGOCIO' || p.tipo === 'Socio de Negocio' ? 'SOCIO_NEGOCIO' : 'INVERSIONISTA',
+            capital_amount: Number(p.capital || p.aporte || p.monto) || 0,
+            profit_percentage: Number(p.porcentaje || p.pct) || 0,
+            invitation_status: 'ACEPTADA'
+          });
+          if (pErr) errorsList.push(`Participante en ${v.placa}: ${pErr.message}`);
+        }
+
         for (const g of v.gastos || []) {
-          const isSocio = g.pagadoPor && g.pagadoPor.startsWith('soc-') && partnerIdMap[g.pagadoPor];
-          await sb.from('vehicle_expenses').insert({
+          const isSocio = g.pagadoPor && String(g.pagadoPor).startsWith('soc-') && partnerIdMap[g.pagadoPor];
+          const { error: gErr } = await sb.from('vehicle_expenses').insert({
             owner_id: uid,
             vehicle_id: vData.id,
             created_by: uid,
@@ -779,15 +926,34 @@ async function importLegacyJSONToSupabase(event) {
             paid_by_type: isSocio ? 'SOCIO' : 'PROPIO',
             money_location_id: !isSocio && locIdMap[g.locationId] ? locIdMap[g.locationId] : null,
             participant_contact_id: isSocio ? partnerIdMap[g.pagadoPor] : null,
+            approval_status: 'APROBADO',
+            approved_by: uid,
             expense_date: g.fecha || getTodayISO()
           });
+          if (gErr) errorsList.push(`Gasto ${g.concepto} en ${v.placa}: ${gErr.message}`);
         }
       }
     }
 
-    // 4. Gastos propios
-    for (const oe of old.ownExpenses || []) {
-      await sb.from('own_expenses').insert({
+    // 4. Movimientos de capital de socios
+    for (const pm of oldPartnerMovs) {
+      const cid = partnerIdMap[pm.partnerId || pm.socioId];
+      if (!cid) continue;
+      const { error } = await sb.from('partner_movements').insert({
+        owner_id: uid,
+        contact_id: cid,
+        movement_type: pm.tipo || 'AUMENTO_CAPITAL',
+        amount: Number(pm.monto) || 0,
+        notes: pm.nota || '',
+        movement_date: pm.fecha || getTodayISO()
+      });
+      if (error) errorsList.push(`Mov. socio: ${error.message}`);
+      else importedCount++;
+    }
+
+    // 5. Gastos propios
+    for (const oe of oldOwnExp) {
+      const { error } = await sb.from('own_expenses').insert({
         owner_id: uid,
         concept: oe.concepto || 'Gasto propio',
         category: oe.categoria || 'Otros',
@@ -795,11 +961,60 @@ async function importLegacyJSONToSupabase(event) {
         money_location_id: locIdMap[oe.locationId] || null,
         expense_date: oe.fecha || getTodayISO()
       });
-      importedCount++;
+      if (error) errorsList.push(`Gasto propio ${oe.concepto}: ${error.message}`);
+      else importedCount++;
     }
 
+    // 6. Prospectos
+    for (const pr of oldProspects) {
+      const { error } = await sb.from('prospects').insert({
+        owner_id: uid,
+        type: pr.tipo === 'VENTA' || pr.categoria === 'Venta' ? 'VENTA' : 'COMPRA',
+        plate: pr.placa ? normalizePlate(pr.placa) : null,
+        vehicle_info: pr.vehiculo || pr.modelo || '',
+        status: pr.estado || 'SEGUIMIENTO',
+        notes: pr.notas || ''
+      });
+      if (error) errorsList.push(`Prospecto ${pr.placa || ''}: ${error.message}`);
+      else importedCount++;
+    }
+
+    // 7. Peritajes
+    for (const ins of oldInspections) {
+      const { error } = await sb.from('inspections').insert({
+        owner_id: uid,
+        plate: normalizePlate(ins.placa || 'SINPLACA') || 'SINPLACA',
+        vehicle_model: ins.vehiculo || ins.modelo || '',
+        mileage: Number(ins.kilometraje) || 0,
+        tipo_peritaje: 'previo_compra',
+        is_locked: false,
+        inspection_data: ins.datos || ins.inspection_data || {},
+        total_score: Number(ins.puntaje || ins.total_score) || 0,
+        estimated_repairs: Number(ins.costoDanos || ins.estimated_repairs) || 0,
+        status: 'REALIZADO'
+      });
+      if (error) errorsList.push(`Peritaje ${ins.placa || ''}: ${error.message}`);
+      else importedCount++;
+    }
+
+    // 8. Recargar desde Supabase y calcular totales DESPUÉS para conciliación
     await loadAllFromSupabase(false);
-    showToast(`Importación completada: ${importedCount} registros migrados a Supabase`);
+    const afterStats = {
+      vehiclesCount: (State.vehicles || []).length,
+      vehiclesPurchase: (State.vehicles || []).reduce((a, v) => a + (Number(v.purchase_price) || 0), 0),
+      vehiclesSale: (State.vehicles || []).reduce((a, v) => a + (Number(v.sale_price) || 0), 0),
+      vehiclesOwnCapital: (State.vehicles || []).reduce((a, v) => a + (Number(v.own_capital) || 0), 0),
+      participantsCapital: (State.vehicle_participants || []).reduce((a, p) => a + (Number(p.capital_amount) || 0), 0),
+      vehicleExpensesTotal: (State.vehicle_expenses || []).reduce((a, g) => a + (Number(g.amount) || 0), 0),
+      partnersCapitalBase: (State.contacts || []).reduce((a, c) => a + (Number(c.capital_base) || 0), 0),
+      moneyBalance: (State.money_locations || []).reduce((a, l) => a + (Number(l.balance) || 0), 0),
+      ownExpensesTotal: (State.own_expenses || []).reduce((a, oe) => a + (Number(oe.amount) || 0), 0),
+      prospectsCount: (State.prospects || []).length,
+      inspectionsCount: (State.inspections || []).length
+    };
+
+    showToast(`Migración finalizada: ${importedCount} registros cargados. Revisa la conciliación.`);
+    openMigrationReconciliationModal(beforeStats, afterStats, errorsList);
   } catch (err) {
     console.error(err);
     showToast('Error leyendo JSON de respaldo: ' + err.message, 'error');

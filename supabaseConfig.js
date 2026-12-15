@@ -25,9 +25,9 @@
 
   const SUPABASE_CONFIG = isProd
     ? {
-        // PRODUCCIÓN (Netlify oficial) — Completar en Fase 2 cuando se apruebe Pruebas
-        url: 'PEGA_AQUI_URL_PRODUCCION',
-        key: 'PEGA_AQUI_LLAVE_PUBLICA_PRODUCCION',
+        // PRODUCCIÓN (Netlify oficial — https://ornate-vacherin-b1aa01.netlify.app)
+        url: 'https://ktehveapmjadozddzgqx.supabase.co',
+        key: 'sb_publishable_cEnH4lfM_3ZD-2oVewGibw_7rkojBae',
         envLabel: 'Producción Cartech',
         isProd: true
       }

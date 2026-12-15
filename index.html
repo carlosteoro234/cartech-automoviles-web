@@ -489,6 +489,21 @@
     </div>
   </div>
 
+  <!-- MODAL REPORTE DE CONCILIACIÓN PESO POR PESO (FASE 2) -->
+  <div class="modal-backdrop" id="modal-migration-reconciliation" style="z-index: 1260;">
+    <div class="modal-content" style="max-width: 780px;">
+      <div class="modal-header">
+        <h3 style="color:#34d399;">Reporte de Conciliación Peso por Peso (JSON → Supabase)</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-migration-reconciliation')">✕</button>
+      </div>
+      <div class="modal-body" id="migration-reconciliation-body" style="gap:12px;"></div>
+      <div class="modal-footer" style="padding:12px 18px;">
+        <button type="button" class="btn btn-outline" onclick="window.print()">Imprimir / Guardar PDF</button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-migration-reconciliation')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL VERIFICACIÓN DE RECOMPRA -->
   <div class="modal-backdrop" id="modal-repurchase-confirm" style="z-index: 1250;">
     <div class="modal-content" style="max-width: 500px;">
