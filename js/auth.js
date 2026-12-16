@@ -7,6 +7,7 @@ const ALL_MODULE_PERMISSION_KEYS = [
   { key: 'prospectos', label: 'Prospectos' },
   { key: 'directorio', label: 'Directorio' },
   { key: 'socios', label: 'Socios' },
+  { key: 'gastos-propios', label: 'Gastos y Liquidez' },
   { key: 'dispositivos', label: 'Configuración' }
 ];
 
@@ -42,8 +43,6 @@ function canChangeVehicleStatus(veh) {
 function isModuleAllowedForCurrentUser(moduleId) {
   if (!moduleId || moduleId === 'home') return true;
   if (isMasterUser()) return true;
-  // Módulo personal Gastos y Liquidez: exclusivo del usuario master
-  if (moduleId === 'gastos-propios') return false;
   const allowed = State.profile?.allowed_modules;
   if (!Array.isArray(allowed) || allowed.length === 0) return false;
   // Normalizar posibles nombres legibles ('Finanzas' -> 'gastos-propios', 'Peritajes' -> 'peritaje', etc.)
@@ -52,7 +51,7 @@ function isModuleAllowedForCurrentUser(moduleId) {
     peritaje: ['peritaje', 'peritajes', 'Peritajes'],
     prospectos: ['prospectos', 'Prospectos'],
     socios: ['socios', 'Socios'],
-    'gastos-propios': ['gastos-propios', 'finanzas', 'Finanzas'],
+    'gastos-propios': ['gastos-propios', 'finanzas', 'Finanzas', 'Gastos y Liquidez'],
     directorio: ['directorio', 'Directorio'],
     dispositivos: ['dispositivos', 'configuracion', 'Configuración']
   };

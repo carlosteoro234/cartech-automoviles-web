@@ -354,16 +354,22 @@
           <div class="filter-group"><label>Categoría</label>
             <select id="filter-exp-cat" onchange="renderOwnExpensesSheet()">
               <option value="TODAS">Todas</option>
+              <option value="Gasto de Vehículo (Propio)">🚗 Gasto de Vehículo (Propio)</option>
               <option value="Arriendo / Local">Arriendo / Local</option>
               <option value="Publicidad / Redes">Publicidad / Redes</option>
               <option value="Transporte / Combustible">Transporte / Combustible</option>
               <option value="Servicios / Internet">Servicios / Internet</option>
               <option value="Personal / Alimentación">Personal / Alimentación</option>
               <option value="Impuestos / Contabilidad">Impuestos / Contabilidad</option>
+              <option value="Otros Gastos Propios">Otros Gastos Propios</option>
               <option value="Otros">Otros</option>
             </select>
           </div>
-          <div class="filter-group" style="flex:2;"><label>Buscar Concepto</label><input type="text" id="filter-exp-search" placeholder="Buscar gasto..." oninput="renderOwnExpensesSheet()" /></div>
+          <div class="filter-group" style="flex:2;"><label>Buscar Concepto</label><input type="text" id="filter-exp-search" placeholder="Buscar gasto o placa..." oninput="renderOwnExpensesSheet()" /></div>
+          <div class="filter-group" style="display:flex; flex-direction:row; align-items:flex-end; gap:6px; flex:0 0 auto;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="renderOwnExpensesSheet()">Aplicar / Buscar</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearOwnExpensesFilters()">Ver Todos</button>
+          </div>
         </div>
         <div class="kpi-grid" id="gastos-propios-kpis"></div>
         <div class="card-panel">
@@ -419,13 +425,14 @@
               </div>
             </div>
             <div class="form-group" style="margin-top:10px;">
-              <label>Módulos Permitidos <span style="font-size:11px; color:var(--text-muted); font-weight:400;">(Gastos y Liquidez es privado solo para tu cuenta Maestra)</span></label>
+              <label>Módulos Permitidos <span style="font-size:11px; color:var(--text-muted); font-weight:400;">(Cada usuario inicia limpio con sus propios datos 100% aislados)</span></label>
               <div style="display:flex; flex-wrap:wrap; gap:10px; padding:4px 0;">
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="inventario" checked style="width:auto;" /> Inventario</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="peritaje" checked style="width:auto;" /> Peritajes</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="prospectos" checked style="width:auto;" /> Prospectos</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="directorio" checked style="width:auto;" /> Directorio</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="socios" style="width:auto;" /> Socios</label>
+                <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="gastos-propios" style="width:auto;" /> Gastos y Liquidez</label>
                 <label style="font-size:12px;"><input type="checkbox" name="mu-mod" value="dispositivos" style="width:auto;" /> Configuración</label>
               </div>
             </div>

@@ -771,16 +771,70 @@ async function importLegacyJSONToSupabase(event) {
     const oldInspections = Array.isArray(old.inspections) ? old.inspections : [];
     const oldPartnerMovs = Array.isArray(old.partnerCapitalMovements) ? old.partnerCapitalMovements : [];
 
+    const cleanDate = (val) => {
+      const s = String(val || '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+    };
+
+    // Helper para extraer socios/aportes tanto del formato v21 (modalidadSocio/sociosNegocioIds/socioInversionistaId) como arrays directos
+    const extractLegacyParticipants = (v) => {
+      const purchasePrice = Number(v.precioCompra) || 0;
+      const explicitArr = Array.isArray(v.participantes) ? v.participantes : Array.isArray(v.socios) ? v.socios : [];
+      if (explicitArr.length > 0) {
+        return explicitArr.map((p) => ({
+          oldPartnerId: p.partnerId || p.socioId || p.id,
+          role: p.rol === 'SOCIO_NEGOCIO' || p.tipo === 'Socio de Negocio' ? 'SOCIO_NEGOCIO' : 'INVERSIONISTA',
+          capital: Number(p.capital || p.aporte || p.monto) || 0,
+          pct: Number(p.porcentaje || p.pct) || 0
+        }));
+      }
+
+      const mod = String(v.modalidadSocio || 'PROPIO').toUpperCase();
+      const bizIds = Array.isArray(v.sociosNegocioIds) ? v.sociosNegocioIds.filter(Boolean) : [];
+      const invId = v.socioInversionistaId || null;
+      const result = [];
+
+      if (mod === 'NEGOCIO' && bizIds.length > 0) {
+        const totalSocios = 1 + bizIds.length;
+        const pctEach = Number((100 / totalSocios).toFixed(2));
+        const capEach = purchasePrice > 0 ? Math.round(purchasePrice / totalSocios) : 0;
+        bizIds.forEach((pid) => result.push({ oldPartnerId: pid, role: 'SOCIO_NEGOCIO', capital: capEach, pct: pctEach }));
+      } else if (mod === 'INVERSIONISTA' && invId) {
+        const carlosCap = Number(v.capitalCompraCarlos) || 0;
+        result.push({ oldPartnerId: invId, role: 'INVERSIONISTA', capital: Math.max(0, purchasePrice - carlosCap), pct: 50 });
+      } else if (mod === 'COMBINADO') {
+        if (invId) {
+          result.push({ oldPartnerId: invId, role: 'INVERSIONISTA', capital: Math.round(purchasePrice * 0.5), pct: 50 });
+        }
+        if (bizIds.length > 0) {
+          const totalNeg = 1 + bizIds.length;
+          const pctEach = Number((50 / totalNeg).toFixed(2));
+          const capEach = Math.round((purchasePrice * 0.5) / totalNeg);
+          bizIds.forEach((pid) => result.push({ oldPartnerId: pid, role: 'SOCIO_NEGOCIO', capital: capEach, pct: pctEach }));
+        }
+      }
+      return result;
+    };
+
+    const embeddedInspectionsCount = oldVehs.filter((v) => v.peritaje && typeof v.peritaje === 'object').length;
+
     // 0. Calcular totales ANTES (desde JSON)
     const beforeStats = {
       vehiclesCount: oldVehs.length,
       vehiclesPurchase: oldVehs.reduce((a, v) => a + (Number(v.precioCompra) || 0), 0),
       vehiclesSale: oldVehs.reduce((a, v) => a + (Number(v.precioVenta) || 0), 0),
-      vehiclesOwnCapital: oldVehs.reduce((a, v) => a + (Number(v.capitalCompraCarlos) || 0), 0),
-      participantsCapital: oldVehs.reduce((acc, v) => {
-        const parts = Array.isArray(v.participantes) ? v.participantes : Array.isArray(v.socios) ? v.socios : [];
-        return acc + parts.reduce((s, p) => s + (Number(p.capital || p.aporte || p.monto) || 0), 0);
+      vehiclesOwnCapital: oldVehs.reduce((a, v) => {
+        const rawOwn = Number(v.capitalCompraCarlos) || 0;
+        if (rawOwn > 0) return a + rawOwn;
+        const parts = extractLegacyParticipants(v);
+        const partsCap = parts.reduce((s, p) => s + p.capital, 0);
+        const pc = Number(v.precioCompra) || 0;
+        return a + Math.max(0, pc - partsCap);
       }, 0),
+      participantsCapital: oldVehs.reduce(
+        (acc, v) => acc + extractLegacyParticipants(v).reduce((s, p) => s + p.capital, 0),
+        0
+      ),
       vehicleExpensesTotal: oldVehs.reduce(
         (acc, v) => acc + (Array.isArray(v.gastos) ? v.gastos.reduce((s, g) => s + (Number(g.valor) || 0), 0) : 0),
         0
@@ -792,12 +846,19 @@ async function importLegacyJSONToSupabase(event) {
       moneyBalance: oldLocs.reduce((a, l) => a + (Number(l.saldo) || 0), 0),
       ownExpensesTotal: oldOwnExp.reduce((a, oe) => a + (Number(oe.valor) || 0), 0),
       prospectsCount: oldProspects.length,
-      inspectionsCount: oldInspections.length
+      inspectionsCount: oldInspections.length + embeddedInspectionsCount
     };
 
-    // 1. Ubicaciones de dinero
+    // 1. Ubicaciones de dinero (anti-duplicados por nombre)
     const locIdMap = {};
     for (const loc of oldLocs) {
+      const existingLoc = (State.money_locations || []).find(
+        (m) => normalizeNameKey(m.name) === normalizeNameKey(loc.nombre || 'Cuenta')
+      );
+      if (existingLoc) {
+        locIdMap[loc.id] = existingLoc.id;
+        continue;
+      }
       const { data, error } = await sb
         .from('money_locations')
         .insert({
@@ -814,9 +875,14 @@ async function importLegacyJSONToSupabase(event) {
       }
     }
 
-    // 2. Contactos (Socios + Directorio)
+    // 2. Contactos (Socios + Directorio — anti-duplicados por nombre)
     const partnerIdMap = {};
     for (const p of oldPartners) {
+      const existingP = (State.contacts || []).find((c) => normalizeNameKey(c.name) === normalizeNameKey(p.nombre || 'Socio'));
+      if (existingP) {
+        partnerIdMap[p.id] = existingP.id;
+        continue;
+      }
       const tag = p.tipo === 'Inversionista' ? 'Inversionista' : 'Socio de Negocio';
       const { data, error } = await sb
         .from('contacts')
@@ -839,6 +905,8 @@ async function importLegacyJSONToSupabase(event) {
     }
 
     for (const d of oldDir) {
+      const existingD = (State.contacts || []).find((c) => normalizeNameKey(c.name) === normalizeNameKey(d.nombre || 'Contacto'));
+      if (existingD) continue;
       const tagMap = { CLIENTE_FINAL: 'Cliente Final', COMERCIANTE: 'Comerciante', PROVEEDOR: 'Taller' };
       const { data, error } = await sb
         .from('contacts')
@@ -866,28 +934,35 @@ async function importLegacyJSONToSupabase(event) {
       Anulado: 'ANULADO'
     };
     for (const v of oldVehs) {
-      const normPlate = normalizePlate(v.placa || 'SINPLACA');
+      const normPlate = normalizePlate(v.placa || 'SINPLACA') || 'SINPLACA';
+      const existingVeh = (State.vehicles || []).find((x) => normalizePlate(x.plate) === normPlate);
+      if (existingVeh) continue;
+      const legacyParts = extractLegacyParticipants(v);
+      const partsCapSum = legacyParts.reduce((s, p) => s + p.capital, 0);
+      const pc = Number(v.precioCompra) || 0;
+      const calcOwnCap = Number(v.capitalCompraCarlos) > 0 ? Number(v.capitalCompraCarlos) : Math.max(0, pc - partsCapSum);
+
       const { data: vData, error: vErr } = await sb
         .from('vehicles')
         .insert({
           owner_id: uid,
-          plate: normPlate || 'SINPLACA',
+          plate: normPlate,
           brand: v.marcaSolo || '',
           model: v.marca || v.modelo || 'Vehículo',
           year: Number(v.anio) || new Date().getFullYear(),
           color: v.color || '',
           mileage: Number(v.kilometraje) || 0,
           status: statusMap[v.estado] || 'ALISTAMIENTO',
-          soat_date: v.soat || null,
-          tecno_date: v.tecno || null,
-          purchase_price: Number(v.precioCompra) || 0,
+          soat_date: cleanDate(v.soat),
+          tecno_date: cleanDate(v.tecno),
+          purchase_price: pc,
           published_price: Number(v.precioPublicado) || 0,
           sale_price: Number(v.precioVenta) || 0,
-          own_capital: Number(v.capitalCompraCarlos) || 0,
+          own_capital: calcOwnCap,
           purchase_location_id: locIdMap[v.purchaseLocationId] || null,
           sale_location_id: locIdMap[v.saleLocationId] || null,
-          purchased_at: v.fechaCompra || null,
-          sold_at: v.fechaVenta || null
+          purchased_at: cleanDate(v.fechaCompra),
+          sold_at: cleanDate(v.fechaVenta)
         })
         .select()
         .single();
@@ -899,20 +974,48 @@ async function importLegacyJSONToSupabase(event) {
 
       if (vData) {
         importedCount++;
-        const parts = Array.isArray(v.participantes) ? v.participantes : Array.isArray(v.socios) ? v.socios : [];
-        for (const p of parts) {
-          const cid = partnerIdMap[p.partnerId || p.socioId || p.id] || null;
+        for (const p of legacyParts) {
+          const cid = partnerIdMap[p.oldPartnerId] || null;
           if (!cid) continue;
           const { error: pErr } = await sb.from('vehicle_participants').insert({
             owner_id: uid,
             vehicle_id: vData.id,
             contact_id: cid,
-            role: p.rol === 'SOCIO_NEGOCIO' || p.tipo === 'Socio de Negocio' ? 'SOCIO_NEGOCIO' : 'INVERSIONISTA',
-            capital_amount: Number(p.capital || p.aporte || p.monto) || 0,
-            profit_percentage: Number(p.porcentaje || p.pct) || 0,
+            role: p.role,
+            capital_amount: p.capital,
+            profit_percentage: p.pct,
             invitation_status: 'ACEPTADA'
           });
           if (pErr) errorsList.push(`Participante en ${v.placa}: ${pErr.message}`);
+        }
+
+        // Migrar peritaje incrustado dentro del vehículo v21 (como previo_compra congelado)
+        if (v.peritaje && typeof v.peritaje === 'object') {
+          const per = v.peritaje;
+          const { error: perErr } = await sb.from('inspections').insert({
+            owner_id: uid,
+            plate: normPlate,
+            vehicle_model: v.marca || v.modelo || 'Vehículo',
+            mileage: Number(v.kilometraje) || 0,
+            tipo_peritaje: 'previo_compra',
+            is_locked: true,
+            inspection_data: {
+              tipo_peritaje: 'previo_compra',
+              fecha: cleanDate(per.fecha) || cleanDate(v.fechaCompra) || getTodayISO(),
+              pruebaRuta: per.pruebaRuta === 'NO' ? 'NO' : 'SI',
+              tipoTapiceria: per.tipoTapiceria || 'Tela',
+              veredicto: per.veredicto || 'Bueno',
+              observaciones: per.observaciones || '',
+              detalles: per.detalles || {},
+              observacionesPiezas: per.observacionesPiezas || {},
+              costosEconomicos: per.costosEconomicos || {}
+            },
+            total_score: Number(per.puntajeGeneral || per.total_score) || 0,
+            estimated_repairs: Number(per.costoDanos || per.estimated_repairs) || 0,
+            status: 'REALIZADO'
+          });
+          if (perErr) errorsList.push(`Peritaje de ${v.placa}: ${perErr.message}`);
+          else importedCount++;
         }
 
         for (const g of v.gastos || []) {
@@ -928,7 +1031,7 @@ async function importLegacyJSONToSupabase(event) {
             participant_contact_id: isSocio ? partnerIdMap[g.pagadoPor] : null,
             approval_status: 'APROBADO',
             approved_by: uid,
-            expense_date: g.fecha || getTodayISO()
+            expense_date: cleanDate(g.fecha) || getTodayISO()
           });
           if (gErr) errorsList.push(`Gasto ${g.concepto} en ${v.placa}: ${gErr.message}`);
         }
@@ -951,15 +1054,22 @@ async function importLegacyJSONToSupabase(event) {
       else importedCount++;
     }
 
-    // 5. Gastos propios
+    // 5. Gastos propios (anti-duplicados por fecha + concepto + monto)
     for (const oe of oldOwnExp) {
+      const expDate = cleanDate(oe.fecha) || getTodayISO();
+      const expConcept = oe.concepto || 'Gasto propio';
+      const expAmount = Number(oe.valor) || 0;
+      const dupOwn = (State.own_expenses || []).some(
+        (x) => String(x.expense_date || '') === expDate && normalizeNameKey(x.concept) === normalizeNameKey(expConcept) && Number(x.amount) === expAmount
+      );
+      if (dupOwn) continue;
       const { error } = await sb.from('own_expenses').insert({
         owner_id: uid,
-        concept: oe.concepto || 'Gasto propio',
+        concept: expConcept,
         category: oe.categoria || 'Otros',
-        amount: Number(oe.valor) || 0,
+        amount: expAmount,
         money_location_id: locIdMap[oe.locationId] || null,
-        expense_date: oe.fecha || getTodayISO()
+        expense_date: expDate
       });
       if (error) errorsList.push(`Gasto propio ${oe.concepto}: ${error.message}`);
       else importedCount++;

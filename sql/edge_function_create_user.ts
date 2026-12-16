@@ -68,8 +68,17 @@ Deno.serve(async (req) => {
     const password = String(body.password ?? '');
     const role = ['master', 'merchant', 'investor'].includes(body.role) ? body.role : 'merchant';
     const rawMods = Array.isArray(body.allowed_modules) ? body.allowed_modules : [];
-    // Nunca asignar el módulo personal 'gastos-propios' a usuarios no master
-    const allowed_modules = rawMods.filter((m: unknown) => typeof m === 'string' && m !== 'gastos-propios');
+    const validModuleKeys = new Set([
+      'inventario',
+      'peritaje',
+      'prospectos',
+      'directorio',
+      'socios',
+      'gastos-propios',
+      'dispositivos'
+    ]);
+    // Permitir asignar cualquier módulo válido (Gastos y Liquidez está aislado por RLS owner_id = auth.uid())
+    const allowed_modules = rawMods.filter((m: unknown): m is string => typeof m === 'string' && validModuleKeys.has(m));
 
     if (!full_name) return jsonRes({ error: 'El nombre completo es obligatorio.' }, 400);
     if (!email || !email.includes('@')) return jsonRes({ error: 'El correo electrónico no es válido.' }, 400);

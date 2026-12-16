@@ -603,6 +603,16 @@ async function savePartnerProfitPayment(event) {
 // ============================================================================
 // LIQUIDEZ (`money_locations`) CON AJUSTE MANUAL + GASTOS PROPIOS (`own_expenses`)
 // ============================================================================
+function clearOwnExpensesFilters() {
+  const mEl = document.getElementById('filter-exp-month');
+  const cEl = document.getElementById('filter-exp-cat');
+  const sEl = document.getElementById('filter-exp-search');
+  if (mEl) mEl.value = '';
+  if (cEl) cEl.value = 'TODAS';
+  if (sEl) sEl.value = '';
+  renderOwnExpensesSheet();
+}
+
 function renderOwnExpensesSheet() {
   const locs = State.money_locations || [];
   const totalLiquidez = locs.reduce((acc, l) => acc + (Number(l.balance) || 0), 0);
@@ -647,45 +657,106 @@ function renderOwnExpensesSheet() {
   const cat = document.getElementById('filter-exp-cat')?.value || 'TODAS';
   const monthFilter = document.getElementById('filter-exp-month')?.value || '';
 
-  const filtered = (State.own_expenses || []).filter((e) => {
+  // Combinar Gastos Propios + Gastos de Vehículos acreditados a ti (PROPIO y APROBADO; nunca los pagados por socios)
+  const ownItems = (State.own_expenses || []).map((e) => ({
+    kind: 'OWN',
+    id: e.id,
+    vehicle_id: null,
+    expense_date: e.expense_date || '',
+    concept: e.concept || 'Gasto propio',
+    category: e.category || 'Otros',
+    money_location_id: e.money_location_id || null,
+    amount: Number(e.amount) || 0,
+    plate: ''
+  }));
+
+  const currentUserId = State.user?.id || null;
+  const vehById = new Map((State.vehicles || []).map((v) => [v.id, v]));
+  const vehOwnItems = (State.vehicle_expenses || [])
+    .filter((ve) => {
+      if (ve.paid_by_type !== 'PROPIO' || ve.approval_status !== 'APROBADO') return false;
+      const v = vehById.get(ve.vehicle_id);
+      const expenseOwnerId = ve.owner_id || v?.owner_id || null;
+      return Boolean(currentUserId && expenseOwnerId === currentUserId);
+    })
+    .map((ve) => {
+      const v = vehById.get(ve.vehicle_id);
+      const plate = v?.plate || 'VEH';
+      return {
+        kind: 'VEH_PROPIO',
+        id: ve.id,
+        vehicle_id: ve.vehicle_id,
+        expense_date: ve.expense_date || '',
+        concept: `[${plate}] ${ve.concept || 'Gasto vehículo'}`,
+        category: 'Gasto de Vehículo (Propio)',
+        money_location_id: ve.money_location_id || null,
+        amount: Number(ve.amount) || 0,
+        plate
+      };
+    });
+
+  const combinedAll = [...ownItems, ...vehOwnItems].sort((a, b) =>
+    String(b.expense_date || '').localeCompare(String(a.expense_date || ''))
+  );
+
+  const filtered = combinedAll.filter((e) => {
     const matchCat = cat === 'TODAS' || e.category === cat;
     const matchMonth = !monthFilter || String(e.expense_date || '').startsWith(monthFilter);
-    const matchText = !search || (e.concept || '').toLowerCase().includes(search);
+    const matchText =
+      !search ||
+      (e.concept || '').toLowerCase().includes(search) ||
+      (e.category || '').toLowerCase().includes(search) ||
+      (e.plate || '').toLowerCase().includes(search);
     return matchCat && matchMonth && matchText;
   });
 
-  const totalGastos = filtered.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const totalPropiosPuros = filtered.filter((x) => x.kind === 'OWN').reduce((acc, e) => acc + e.amount, 0);
+  const totalVehPropios = filtered.filter((x) => x.kind === 'VEH_PROPIO').reduce((acc, e) => acc + e.amount, 0);
+  const totalGastos = totalPropiosPuros + totalVehPropios;
+
   const gKpis = document.getElementById('gastos-propios-kpis');
   if (gKpis) {
     gKpis.innerHTML = `
       <div class="kpi-card kpi-amber">
-        <div class="kpi-label"><span>Total Gastos Propios (Filtro actual)</span></div>
+        <div class="kpi-label"><span>Total Egresos Propios (Filtro actual)</span></div>
         <div class="kpi-value" style="color:#fcd34d;">${formatCOP(totalGastos)}</div>
-        <div class="kpi-sub">${filtered.length} registro(s)</div>
+        <div class="kpi-sub">${filtered.length} registro(s) • Propios: ${formatCOP(totalPropiosPuros)} | Carros (Propio): ${formatCOP(totalVehPropios)}</div>
       </div>
     `;
   }
 
   const tbody = document.getElementById('own-expenses-tbody');
   if (tbody) {
-    tbody.innerHTML =
-      filtered.length === 0
-        ? `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--text-muted);">Sin gastos propios en este filtro.</td></tr>`
-        : filtered
-            .map((e) => {
-              const loc = getMoneyLocationById(e.money_location_id);
-              return `
-                <tr>
-                  <td>${escapeHtml(e.expense_date || '-')}</td>
-                  <td style="font-weight:600;">${escapeHtml(e.concept)}</td>
-                  <td><span class="badge condicion-usado">${escapeHtml(e.category || 'Otros')}</span></td>
-                  <td>${escapeHtml(loc ? loc.name : 'Sin cuenta')}</td>
-                  <td style="font-weight:700; color:#f87171;">${formatCOP(e.amount)}</td>
-                  <td><button class="btn btn-danger-ghost btn-sm" onclick="deleteOwnExpense('${e.id}')">✕</button></td>
-                </tr>
-              `;
-            })
-            .join('');
+    if (filtered.length === 0) {
+      const hint =
+        combinedAll.length > 0
+          ? `Sin gastos en este filtro, pero tienes <strong>${combinedAll.length} registro(s)</strong> en otros meses. <button type="button" class="btn btn-outline btn-sm" style="margin-left:8px;" onclick="clearOwnExpensesFilters()">Ver Todos</button>`
+          : 'Sin gastos propios registrados todavía.';
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--text-muted);">${hint}</td></tr>`;
+    } else {
+      tbody.innerHTML = filtered
+        .map((e) => {
+          const loc = getMoneyLocationById(e.money_location_id);
+          const isVeh = e.kind === 'VEH_PROPIO';
+          const badgeHtml = isVeh
+            ? `<span class="badge status-publicado">🚗 Vehículo (${escapeHtml(e.plate)})</span>`
+            : `<span class="badge condicion-usado">${escapeHtml(e.category || 'Otros')}</span>`;
+          const actionBtn = isVeh
+            ? `<button class="btn btn-outline btn-sm" onclick="openModule('inventario'); openVehicleExpensesModal('${e.vehicle_id}')" title="Ver en gastos del vehículo">Ver carro</button>`
+            : `<button class="btn btn-danger-ghost btn-sm" onclick="deleteOwnExpense('${e.id}')">✕</button>`;
+          return `
+            <tr>
+              <td>${escapeHtml(e.expense_date || '-')}</td>
+              <td style="font-weight:600;">${escapeHtml(e.concept)}</td>
+              <td>${badgeHtml}</td>
+              <td>${escapeHtml(loc ? loc.name : 'Sin descontar de cuenta')}</td>
+              <td style="font-weight:700; color:#f87171;">${formatCOP(e.amount)}</td>
+              <td>${actionBtn}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
   }
 }
 
